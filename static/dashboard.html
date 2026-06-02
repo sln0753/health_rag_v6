@@ -1,0 +1,4082 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health RAG v5.1</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.6/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:      #ffffff;
+  --bg2:     #f4f6fa;
+  --bg3:     #eaecf4;
+  --bg4:     #dde1ee;
+  --border:  #d0d5e4;
+  --border2: #b0b8cc;
+  --text:    #1a1f2e;
+  --text2:   #4a5568;
+  --text3:   #8898aa;
+  --accent:  #4a67e8;
+  --accent2: #3554d0;
+  --grad:    linear-gradient(135deg,#4a67e8,#7c4fe8);
+  --green:   #16a34a;
+  --red:     #dc2626;
+  --orange:  #d97706;
+  --purple:  #7c3aed;
+  --teal:    #0d9488;
+  --cyan:    #0284c7;
+  --r:       12px;
+  --r-sm:    8px;
+  --sidebar: 220px;
+  --header:  56px;
+}
+body{font-family:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif;
+     background:var(--bg);color:var(--text);font-size:13px;line-height:1.6;min-height:100vh;overflow:hidden}
+
+/* ── Layout ── */
+.app{display:grid;grid-template-rows:var(--header) 1fr;grid-template-columns:var(--sidebar) 1fr;height:100vh}
+
+/* ── Header ── */
+header{
+  grid-column:1/-1;
+  background:var(--bg2);
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:16px;
+  padding:0 20px;
+  backdrop-filter:blur(12px);
+  z-index:10;
+}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;letter-spacing:-0.3px}
+.logo-icon{
+  width:30px;height:30px;border-radius:8px;
+  background:var(--grad);
+  display:flex;align-items:center;justify-content:center;font-size:15px;
+}
+.header-stats{display:flex;gap:8px;margin-left:auto;align-items:center}
+.hstat{
+  display:flex;align-items:center;gap:7px;
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:20px;padding:4px 12px;font-size:11.5px;color:var(--text2);
+  transition:border-color 0.2s;
+}
+.hstat:hover{border-color:var(--border2)}
+.hstat-val{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.hstat-dot{width:6px;height:6px;border-radius:50%;background:var(--text3)}
+.hstat-dot.running{background:var(--green);box-shadow:0 0 6px var(--green);animation:pulse 1.4s infinite}
+.hstat-dot.idle{background:var(--text3)}
+.hstat-dot.stopped{background:var(--red)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ── Sidebar ── */
+nav{
+  background:var(--bg2);border-right:1px solid var(--border);
+  padding:16px 10px;display:flex;flex-direction:column;gap:4px;overflow-y:auto;
+}
+.nav-section{font-size:10px;color:var(--text3);font-weight:600;letter-spacing:1px;
+  text-transform:uppercase;padding:10px 10px 4px}
+.nav-item{
+  display:flex;align-items:center;gap:10px;
+  padding:8px 12px;border-radius:var(--r-sm);
+  cursor:pointer;color:var(--text2);font-size:13px;
+  transition:all 0.15s;position:relative;
+}
+.nav-item:hover{background:var(--bg3);color:var(--text)}
+.nav-item.active{background:rgba(99,130,255,0.14);color:var(--accent);font-weight:500}
+.nav-item.active::before{
+  content:'';position:absolute;left:0;top:20%;bottom:20%;
+  width:3px;border-radius:3px;background:var(--accent);
+}
+.nav-icon{font-size:15px;width:20px;text-align:center;flex-shrink:0}
+.nav-badge{
+  margin-left:auto;background:var(--accent);color:#fff;
+  font-size:10px;font-weight:700;padding:1px 6px;border-radius:10px;
+}
+
+/* ── Main ── */
+main{overflow-y:auto;padding:24px;display:flex;flex-direction:column;gap:0}
+.panel{display:none;flex-direction:column;gap:16px;animation:fadeIn 0.18s ease}
+.panel.active{display:flex}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── Cards ── */
+.card{
+  background:var(--bg2);border:1px solid var(--border);
+  border-radius:var(--r);padding:20px;
+}
+.card:hover{border-color:var(--border2)}
+.card-header{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.card-icon{
+  width:32px;height:32px;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:15px;flex-shrink:0;
+}
+.ci-blue{background:rgba(99,130,255,0.15)}
+.ci-green{background:rgba(52,211,153,0.15)}
+.ci-purple{background:rgba(167,139,250,0.15)}
+.ci-orange{background:rgba(251,191,36,0.15)}
+.ci-teal{background:rgba(45,212,191,0.15)}
+.ci-red{background:rgba(248,113,113,0.15)}
+.card-title{font-weight:600;font-size:13.5px}
+.card-sub{font-size:12px;color:var(--text2);margin-top:1px}
+.card-actions{margin-left:auto;display:flex;gap:8px}
+
+/* ── Two-column ── */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:1100px){.two-col{grid-template-columns:1fr}}
+.three-col{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+@media(max-width:1200px){.three-col{grid-template-columns:1fr 1fr}}
+
+/* ── Forms ── */
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.field:last-child{margin-bottom:0}
+.label{font-size:11.5px;color:var(--text2);font-weight:500}
+input[type=text],input[type=number],textarea,select{
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:var(--r-sm);color:var(--text);
+  padding:8px 11px;font-size:13px;font-family:inherit;
+  width:100%;outline:none;transition:border-color 0.15s,background 0.15s;
+}
+input[type=text]:focus,input[type=number]:focus,textarea:focus,select:focus{
+  border-color:var(--accent);background:var(--bg4);
+}
+input[type=text]:hover,input[type=number]:hover,textarea:hover,select:hover{border-color:var(--border2)}
+textarea{resize:vertical;min-height:72px}
+select option{background:var(--bg3)}
+
+/* ── Buttons ── */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  padding:8px 16px;border-radius:var(--r-sm);border:none;
+  cursor:pointer;font-size:13px;font-family:inherit;font-weight:500;
+  transition:all 0.15s;white-space:nowrap;
+}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-primary{background:var(--grad);color:#fff;box-shadow:0 2px 12px rgba(99,130,255,0.25)}
+.btn-primary:hover:not(:disabled){box-shadow:0 4px 20px rgba(99,130,255,0.4);transform:translateY(-1px)}
+.btn-success{background:linear-gradient(135deg,#059669,#34d399);color:#fff}
+.btn-success:hover:not(:disabled){transform:translateY(-1px)}
+.btn-danger{background:linear-gradient(135deg,#dc2626,#f87171);color:#fff}
+.btn-neutral{background:var(--bg3);color:var(--text);border:1px solid var(--border)}
+.btn-neutral:hover:not(:disabled){background:var(--bg4);border-color:var(--border2)}
+.btn-ghost{background:transparent;color:var(--text2);border:1px solid var(--border)}
+.btn-ghost:hover:not(:disabled){color:var(--text);background:var(--bg3)}
+.btn-sm{padding:5px 11px;font-size:12px}
+.btn-icon{padding:7px;border-radius:var(--r-sm)}
+
+/* ── Row / inline ── */
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.row-end{justify-content:flex-end}
+.gap-4{gap:4px}.gap-8{gap:8px}.gap-12{gap:12px}
+.mt-8{margin-top:8px}.mt-12{margin-top:12px}.mt-16{margin-top:16px}
+.mb-12{margin-bottom:12px}
+
+/* ── Tag toggles ── */
+.tags{display:flex;gap:8px;flex-wrap:wrap}
+.tag{
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:20px;padding:5px 13px;cursor:pointer;
+  font-size:12px;display:flex;align-items:center;gap:5px;
+  transition:all 0.15s;user-select:none;
+}
+.tag input{display:none}
+.tag.on{background:rgba(99,130,255,0.18);border-color:var(--accent);color:var(--accent)}
+.tag:hover:not(.on){border-color:var(--border2);color:var(--text)}
+
+/* ── Source presets + grid ── */
+.preset-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.preset-btn{
+  font-size:11.5px;padding:4px 12px;border-radius:20px;cursor:pointer;
+  border:1px solid var(--border);background:var(--bg3);color:var(--text2);
+  font-family:inherit;transition:all 0.15s;
+}
+.preset-btn:hover{border-color:var(--accent);color:var(--accent)}
+.preset-btn.active{background:rgba(99,130,255,0.18);border-color:var(--accent);color:var(--accent);font-weight:600}
+.src-summary{
+  font-size:11.5px;padding:8px 12px;margin-bottom:10px;border-radius:8px;
+  background:var(--bg2);border:1px solid var(--border);color:var(--text2);line-height:1.4;
+}
+.src-panels{display:flex;flex-direction:column;gap:10px;margin-bottom:0}
+.src-panels-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.collect-sources-sticky{
+  position:sticky;top:0;z-index:6;background:var(--bg2);
+  padding:4px 0 10px;margin-bottom:10px;border-bottom:1px solid var(--border);
+}
+.collect-sources-card{padding-bottom:14px}
+.collect-main{align-items:stretch}
+.collect-log-card{display:flex;flex-direction:column;min-height:480px}
+.collect-log-card .log{flex:1;min-height:400px}
+.src-btn{
+  background:#fff;border:1px solid var(--border);border-radius:20px;
+  padding:6px 14px;cursor:pointer;font-size:12px;font-family:inherit;color:var(--text2);
+  transition:all 0.15s;user-select:none;
+}
+.src-btn:hover{border-color:var(--accent);color:var(--accent)}
+.src-btn.on{
+  background:#dce4ff;border-color:var(--accent);color:var(--accent2);font-weight:600;
+  box-shadow:0 0 0 1px rgba(74,103,232,0.25);
+}
+.src-group-label{display:none}
+.src-section{
+  background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);
+  padding:10px 12px;
+}
+.src-section-title{
+  font-size:10px;color:var(--text3);font-weight:600;letter-spacing:0.5px;
+  text-transform:uppercase;margin-bottom:8px;
+}
+.src-row{display:flex;flex-wrap:wrap;gap:8px}
+#topic-checkboxes{
+  max-height:180px;overflow-y:auto;padding:8px;border:1px solid var(--border);
+  border-radius:var(--r-sm);background:var(--bg2);
+}
+#topic-checkboxes .tag{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block}
+#q-topic-checkboxes{
+  max-height:140px;overflow-y:auto;padding:8px;border:1px solid var(--border);
+  border-radius:var(--r-sm);background:var(--bg2);
+}
+#q-topic-checkboxes .tag{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block}
+
+/* ── Log / Terminal ── */
+.log{
+  background:#ffffff;border:1px solid #ccc;border-radius:var(--r-sm);
+  padding:14px;font-family:'SF Mono','Fira Code',monospace;font-size:14px;
+  overflow-y:auto;white-space:pre-wrap;color:#1a1a1a;line-height:1.75;
+}
+.log-line-ok{color:var(--green)}
+.log-line-err{color:var(--red)}
+.log-line-info{color:var(--cyan)}
+
+/* ── Result (markdown) ── */
+.result-area{
+  background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);
+  padding:20px;font-size:13.5px;line-height:1.75;overflow-y:auto;
+}
+.result-area h1{font-size:18px;margin-bottom:12px;color:var(--text)}
+.result-area h2{font-size:15px;margin:16px 0 8px;color:var(--text);border-bottom:1px solid var(--border);padding-bottom:6px}
+.result-area h3{font-size:13.5px;margin:12px 0 6px;color:var(--accent)}
+.result-area p{margin-bottom:10px;color:var(--text)}
+.result-area ul,
+.result-area ol{padding-left:20px;margin-bottom:10px}
+.result-area li{margin-bottom:4px}
+.result-area strong{color:var(--text);font-weight:600}
+.result-area em{color:var(--text2)}
+.result-area code{background:var(--bg4);padding:2px 6px;border-radius:4px;font-size:12px;font-family:'SF Mono',monospace}
+.result-area hr{border:none;border-top:1px solid var(--border);margin:16px 0}
+.result-area blockquote{border-left:3px solid var(--accent);padding-left:12px;color:var(--text2);margin:10px 0}
+
+/* ── Status/Stats ── */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat-card{
+  background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);
+  padding:16px;text-align:center;transition:border-color 0.15s;
+}
+.stat-card:hover{border-color:var(--border2)}
+.stat-num{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;background:var(--grad);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;line-height:1.2;margin-bottom:4px}
+.stat-label{font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:0.5px}
+
+/* ── Table ── */
+.data-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.data-table th{
+  text-align:left;color:var(--text2);padding:8px 12px;
+  border-bottom:1px solid var(--border);font-weight:500;font-size:11.5px;
+  text-transform:uppercase;letter-spacing:0.4px;
+}
+.data-table td{padding:8px 12px;border-bottom:1px solid rgba(255,255,255,0.03)}
+.data-table tr:last-child td{border-bottom:none}
+.data-table tr:hover td{background:rgba(99,130,255,0.04)}
+.sum-row td{color:var(--orange);font-weight:600;border-top:1px solid var(--border)}
+
+/* ── Topic list ── */
+.topic-item{
+  display:flex;align-items:center;gap:12px;
+  padding:12px;border-radius:var(--r-sm);
+  border:1px solid transparent;transition:all 0.15s;cursor:default;
+  margin-bottom:6px;
+}
+.topic-item:hover{background:var(--bg3);border-color:var(--border)}
+.topic-emoji{
+  width:36px;height:36px;border-radius:10px;
+  display:flex;align-items:center;justify-content:center;font-size:18px;
+  background:var(--bg4);flex-shrink:0;
+}
+.topic-info{flex:1;min-width:0}
+.topic-name{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topic-meta{font-size:11px;color:var(--text2);margin-top:2px}
+.badge{
+  font-size:10px;font-weight:600;padding:2px 8px;border-radius:10px;
+  display:inline-block;
+}
+.badge-builtin{background:var(--bg4);color:var(--text3)}
+.badge-custom{background:rgba(167,139,250,0.2);color:var(--purple)}
+
+/* ── Preview box ── */
+.preview-box{
+  background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);
+  padding:12px;font-size:11.5px;color:var(--text2);
+  max-height:220px;overflow-y:auto;white-space:pre-wrap;
+  font-family:'SF Mono','Fira Code',monospace;line-height:1.6;
+}
+
+/* ── Params grid (query settings) ── */
+.params-grid{
+  display:grid;grid-template-columns:1fr auto auto;
+  gap:12px;align-items:end;
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:var(--r-sm);padding:14px 16px;margin-bottom:12px;
+}
+@media(max-width:900px){.params-grid{grid-template-columns:1fr}}
+.fmt-btns{display:flex;gap:6px;flex-wrap:wrap}
+.fmt-btn{
+  padding:5px 12px;border-radius:20px;border:1px solid var(--border);
+  background:var(--bg4);color:var(--text2);font-size:12px;cursor:pointer;
+  transition:all 0.15s;font-family:inherit;
+}
+.fmt-btn.active{background:rgba(99,130,255,0.2);border-color:var(--accent);color:var(--accent);font-weight:500}
+.fmt-btn:hover:not(.active){border-color:var(--border2);color:var(--text)}
+.param-mini{display:flex;flex-direction:column;gap:5px}
+.param-mini .label{font-size:11px}
+.param-mini input,
+.param-mini select{
+  width:auto;padding:5px 9px;font-size:12px;
+}
+
+/* ── Inline checks ── */
+.check-row{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;color:var(--text2);font-size:12.5px}
+.check-row input[type=checkbox]{accent-color:var(--accent);width:14px;height:14px;cursor:pointer}
+.check-row:hover{color:var(--text)}
+
+/* ── Progress bar ── */
+.progress-wrap{height:3px;background:var(--bg4);border-radius:2px;overflow:hidden;margin-top:8px}
+.progress-bar{height:100%;background:var(--grad);border-radius:2px;width:0;transition:width 0.3s;animation:shimmer 1.5s infinite}
+@keyframes shimmer{0%{opacity:1}50%{opacity:.6}100%{opacity:1}}
+
+/* ── Toast ── */
+#toast-container{position:fixed;bottom:24px;right:24px;display:flex;flex-direction:column;gap:8px;z-index:999}
+.toast{
+  background:var(--bg3);border:1px solid var(--border);border-radius:var(--r-sm);
+  padding:10px 16px;font-size:12.5px;display:flex;align-items:center;gap:8px;
+  box-shadow:0 8px 24px rgba(0,0,0,0.4);
+  animation:slideIn 0.2s ease;max-width:340px;
+}
+.toast.ok{border-left:3px solid var(--green)}
+.toast.err{border-left:3px solid var(--red)}
+.toast.info{border-left:3px solid var(--accent)}
+@keyframes slideIn{from{transform:translateX(60px);opacity:0}to{transform:translateX(0);opacity:1}}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--text3)}
+
+/* ── Divider ── */
+.divider{border:none;border-top:1px solid var(--border);margin:16px 0}
+.section-title{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px}
+
+/* ── Telegram status ── */
+.tg-status{
+  display:flex;align-items:center;gap:14px;
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:var(--r-sm);padding:14px 18px;margin-bottom:14px;
+}
+.tg-dot{width:10px;height:10px;border-radius:50%;background:var(--text3);flex-shrink:0}
+.tg-dot.running{background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 1.4s infinite}
+.tg-label{font-size:13px;font-weight:500}
+.tg-sub{font-size:12px;color:var(--text2)}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ═══ HEADER ═══════════════════════════════════════════════════════════ -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🧬</div>
+    Health RAG
+  </div>
+  <div class="header-stats">
+    <div class="hstat">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><rect x="1" y="4" width="2" height="7" rx="1" fill="#6382ff"/><rect x="5" y="2" width="2" height="9" rx="1" fill="#6382ff"/><rect x="9" y="0" width="2" height="11" rx="1" fill="#6382ff"/></svg>
+      <span class="hstat-val" id="top-chunks">—</span> чанков
+    </div>
+    <div class="hstat">
+      <span class="hstat-dot" id="dot-collect"></span>
+      Сбор: <span class="hstat-val" id="top-collect">—</span>
+    </div>
+    <div class="hstat">
+      <span class="hstat-dot" id="dot-query"></span>
+      Запрос: <span class="hstat-val" id="top-query">—</span>
+    </div>
+    <div class="hstat">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="3" cy="3" r="2" fill="#a78bfa"/><circle cx="9" cy="3" r="2" fill="#a78bfa"/><circle cx="6" cy="9" r="2" fill="#a78bfa"/><line x1="3" y1="3" x2="9" y2="3" stroke="#a78bfa" stroke-width="1"/><line x1="3" y1="3" x2="6" y2="9" stroke="#a78bfa" stroke-width="1"/><line x1="9" y1="3" x2="6" y2="9" stroke="#a78bfa" stroke-width="1"/></svg>
+      <span class="hstat-val" id="top-graph-nodes">—</span> узлов /
+      <span class="hstat-val" id="top-graph-edges">—</span> рёбер
+    </div>
+    <div class="hstat">
+      <span class="hstat-dot" id="dot-tg"></span>
+      Telegram: <span class="hstat-val" id="top-tg">—</span>
+    </div>
+  </div>
+</header>
+
+<!-- ═══ SIDEBAR ══════════════════════════════════════════════════════════ -->
+<nav>
+  <div class="nav-section">Обзор</div>
+  <div class="nav-item active" onclick="switchTab('status')" id="nav-status">
+    <span class="nav-icon">📊</span> Статус
+  </div>
+  <div class="nav-item" onclick="switchTab('monitor')" id="nav-monitor">
+    <span class="nav-icon">📈</span> Монитор
+  </div>
+
+  <div class="nav-section">Формирование RAG</div>
+  <div class="nav-item" onclick="switchTab('topics')" id="nav-topics">
+    <span class="nav-icon">🏷️</span> Темы
+  </div>
+  <div class="nav-item" onclick="switchTab('collect')" id="nav-collect">
+    <span class="nav-icon">📥</span> Сбор данных
+  </div>
+  <div class="nav-item" onclick="switchTab('pubmed-csv')" id="nav-pubmed-csv">
+    <span class="nav-icon">📑</span> PubMed CSV
+  </div>
+  <div class="nav-item" onclick="switchTab('web-csv')" id="nav-web-csv">
+    <span class="nav-icon">🔗</span> Web CSV
+  </div>
+  <div class="nav-item" onclick="switchTab('pdf')" id="nav-pdf">
+    <span class="nav-icon">📄</span> PDF
+  </div>
+  <div class="nav-item" onclick="switchTab('youtube')" id="nav-youtube">
+    <span class="nav-icon">📺</span> YouTube
+  </div>
+  <div class="nav-item" onclick="switchTab('failures')" id="nav-failures">
+    <span class="nav-icon">⚠️</span> Неудачи
+  </div>
+
+  <div class="nav-section">RAG</div>
+  <div class="nav-item" onclick="switchTab('query')" id="nav-query">
+    <span class="nav-icon">🔍</span> Запрос
+  </div>
+  <div class="nav-item" onclick="switchTab('chat')" id="nav-chat">
+    <span class="nav-icon">💬</span> Чат
+  </div>
+  <div class="nav-item" onclick="switchTab('graphrag')" id="nav-graphrag">
+    <span class="nav-icon">🕸</span> GraphRAG
+  </div>
+  <div class="nav-item" onclick="switchTab('iterative')" id="nav-iterative">
+    <span class="nav-icon">🔄</span> Iterative
+  </div>
+
+  <div class="nav-section">Интеграции</div>
+  <div class="nav-item" onclick="switchTab('telegram')" id="nav-telegram">
+    <span class="nav-icon">✈️</span> Telegram
+  </div>
+</nav>
+
+<!-- ═══ MAIN ═════════════════════════════════════════════════════════════ -->
+<main>
+
+  <!-- ── STATUS ── -->
+  <div class="panel active" id="panel-status">
+    <div class="stat-grid" id="stat-cards"></div>
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon ci-blue">📊</div>
+        <div><div class="card-title">База знаний по темам</div>
+          <div class="card-sub" id="status-ts">—</div></div>
+        <div class="card-actions" style="gap:6px">
+          <button class="btn btn-ghost btn-sm" onclick="loadStatus()">↻ Обновить</button>
+          <select id="dedup-topic-sel" class="input" style="height:28px;font-size:12px;padding:0 6px;width:200px">
+            <option value="">— вся база —</option>
+          </select>
+          <button class="btn btn-sm" id="btn-dedup"
+            style="background:#e55;color:#fff"
+            onclick="runDedup()">🧹 Дедупликация</button>
+        </div>
+      </div>
+      <div id="dedup-result" style="display:none;margin:0 0 12px;padding:10px 14px;border-radius:8px;background:var(--bg3);font-size:13px"></div>
+      <table class="data-table">
+        <thead><tr><th>Тема</th><th>Статей</th><th>Полные</th><th>Абстракты</th><th>Чанков</th><th>🖼 Картинки</th><th>Доля</th></tr></thead>
+        <tbody id="status-table"><tr><td colspan="7" style="color:var(--text2)">Загрузка...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── TOPICS ── -->
+  <div class="panel" id="panel-topics">
+    <div class="two-col">
+      <!-- список -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon ci-purple">🏷️</div>
+          <div><div class="card-title">Темы</div><div class="card-sub" id="topics-count">—</div></div>
+        </div>
+        <div id="topics-list"><div style="color:var(--text2)">Загрузка...</div></div>
+      </div>
+
+      <!-- правая колонка -->
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <!-- создать -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-icon ci-green">✨</div>
+            <div><div class="card-title">Создать тему</div><div class="card-sub">LLM подберёт источники</div></div>
+          </div>
+          <div class="field">
+            <div class="label">Опишите тему</div>
+            <textarea id="t-query" rows="2" placeholder="Например: долголетие, теломеры, NAD+, сенолитики"></textarea>
+          </div>
+          <div class="row mb-12">
+            <select id="t-plan-model" style="flex:1"><option>Загрузка...</option></select>
+            <button class="btn btn-primary" id="btn-t-gen" onclick="generateTopicPlan('llm')">✨ LLM</button>
+            <button class="btn btn-ghost" id="btn-t-px" onclick="generateTopicPlan('perplexity')" title="Реальные URL через Perplexity Search">🔍 Perplexity</button>
+          </div>
+          <div id="t-msg" style="font-size:12px;min-height:16px"></div>
+          <div id="t-preview" style="display:none;margin-top:14px">
+            <hr class="divider">
+            <div class="section-title">Предпросмотр</div>
+            <div class="row mb-12" style="gap:8px">
+              <div class="field" style="flex:0 0 120px;margin-bottom:0">
+                <div class="label">Ключ</div>
+                <input type="text" id="t-key" placeholder="longevity">
+              </div>
+              <div class="field" style="flex:1;margin-bottom:0">
+                <div class="label">Название</div>
+                <input type="text" id="t-name" placeholder="Долголетие">
+              </div>
+              <div class="field" style="flex:0 0 60px;margin-bottom:0">
+                <div class="label">Эмодзи</div>
+                <input type="text" id="t-emoji" placeholder="🧬">
+              </div>
+            </div>
+            <div class="preview-box" id="t-sources-preview"></div>
+            <div class="row mt-12">
+              <button class="btn btn-success" onclick="confirmCreateTopic()">✅ Создать</button>
+              <button class="btn btn-ghost btn-sm" onclick="cancelPreview()">✕ Отмена</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- добавить источники -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-icon ci-teal">➕</div>
+            <div><div class="card-title">Добавить источники</div><div class="card-sub">LLM или Perplexity Search → custom_topics.json</div></div>
+          </div>
+          <div class="row mb-12" style="gap:8px">
+            <div class="field" style="flex:1;margin-bottom:0">
+              <div class="label">Тема</div>
+              <select id="ap-topic"><option value="">— выберите —</option></select>
+            </div>
+            <div class="field" style="flex:1;margin-bottom:0">
+              <div class="label">Модель</div>
+              <select id="ap-model"><option>Загрузка...</option></select>
+            </div>
+          </div>
+          <div class="field">
+            <div class="label">Уточнение (необязательно)</div>
+            <textarea id="ap-query" rows="2" placeholder="GraphRAG reranking clinical trials..."></textarea>
+          </div>
+          <div class="row" style="gap:8px">
+            <button class="btn btn-primary" id="btn-ap" onclick="appendSources('llm')" style="flex:1">➕ LLM</button>
+            <button class="btn btn-ghost" id="btn-ap-px" onclick="appendSources('perplexity')" style="flex:1">🔍 Perplexity</button>
+          </div>
+          <div id="ap-msg" style="font-size:12px;min-height:16px;margin-top:8px"></div>
+          <div id="ap-preview" style="display:none;margin-top:10px">
+            <div class="preview-box" id="ap-sources-preview"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── COLLECT ── -->
+  <div class="panel" id="panel-collect">
+    <div id="collect-active-banner" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:8px;background:#fff3cd;border:1px solid #f0ad4e;font-size:13px;color:#856404">
+      ⏳ <strong>Сбор уже идёт на сервере</strong> — это не новый запуск. Страница только подключилась к логу.
+      Нажмите <strong>Стоп</strong>, если хотите прервать, или дождитесь завершения.
+    </div>
+
+    <div class="two-col collect-main">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon ci-purple">📁</div>
+          <div><div class="card-title">Темы и запуск</div><div class="card-sub">Клик по теме — выбор одной; без выбора = все темы</div></div>
+        </div>
+
+        <div class="label" style="margin-bottom:6px">Тема для сбора</div>
+        <div class="tags mb-12" id="topic-checkboxes"><span style="color:var(--text3);font-size:12px">Загрузка тем…</span></div>
+
+        <div class="field" id="collect-query-block" style="margin-bottom:12px">
+          <div class="label">Запрос для выбранных источников</div>
+          <input id="collect-main-query" type="text"
+            placeholder="например: breath holding wim hof method"
+            style="width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);color:var(--text1);font-size:13px">
+          <div style="font-size:11px;color:var(--text3);margin-top:4px">
+            Используется для всех выбранных источников (CORE, PubMed, arXiv, …). Web — только URL из плана темы.
+          </div>
+        </div>
+
+        <div id="collect-topic-info" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:8px;background:var(--bg3);font-size:12px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+            <span id="collect-topic-info-name" style="font-weight:600;color:var(--text1)"></span>
+            <span id="collect-topic-src-count" style="color:var(--accent);font-size:11px"></span>
+          </div>
+        </div>
+
+        <div class="src-summary" id="collect-run-summary" style="margin-bottom:12px">Выбрано источников: …</div>
+
+        <details style="margin-bottom:14px">
+          <summary style="cursor:pointer;font-size:12px;color:var(--text2);margin-bottom:8px;user-select:none">
+            ⚙ Дополнительные запросы и настройки
+          </summary>
+          <div class="two-col" style="gap:10px;margin-top:10px">
+            <div class="field">
+              <div class="label">Доп. статьи Wikipedia</div>
+              <textarea id="extra-wiki" rows="3" placeholder="Митохондриальный биогенез&#10;Теломераза"></textarea>
+            </div>
+            <div class="field">
+              <div class="label">Доп. запросы PubMed</div>
+              <textarea id="extra-pubmed" rows="3" placeholder="mitochondria aging therapy&#10;NAD+ supplement"></textarea>
+            </div>
+          </div>
+          <div class="row" style="gap:10px;margin-top:8px">
+            <div class="field" style="flex:1;margin-bottom:0">
+              <div class="label">Язык Wikipedia</div>
+              <select id="wiki-lang"><option value="ru">Русский</option><option value="en">English</option></select>
+            </div>
+            <div class="field" style="flex:1;margin-bottom:0">
+              <div class="label">Макс. статей PubMed / запрос</div>
+              <input type="text" id="max-pq" value="5">
+            </div>
+          </div>
+          <div class="row" style="gap:10px;margin-top:8px">
+            <div class="field" style="flex:1;margin-bottom:0">
+              <div class="label">Лимит CORE / сессию <span style="color:var(--text3);font-size:11px">(квота ~500/мес)</span></div>
+              <input type="number" id="core-limit" value="100" min="1" max="500" style="width:100%">
+            </div>
+            <div class="field" style="flex:1;margin-bottom:0"><!-- spacer --></div>
+          </div>
+          <div class="row" style="gap:10px;margin-top:8px">
+            <div class="field" style="flex:1;margin-bottom:0">
+              <div class="label">Модель TOC-индексации</div>
+              <select id="collect-toc-model">
+                <option value="">— Авто (qwen3.5:4b) —</option>
+              </select>
+            </div>
+            <div class="field" style="flex:1;margin-bottom:0">
+              <div class="label">Модель триплетов (KG)</div>
+              <select id="collect-triple-model">
+                <option value="">— Авто (qwen3.5:9b) —</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-primary" id="btn-collect" onclick="startCollect()" style="flex:1">▶ Запустить сбор</button>
+          <button class="btn btn-ghost" id="btn-collect-stop" onclick="stopCollect()" style="color:var(--red);border-color:var(--red);display:none">⛔ Стоп</button>
+        </div>
+      </div>
+
+      <div class="card collect-log-card">
+        <div class="card-header">
+          <div class="card-icon ci-teal">🖥</div>
+          <div><div class="card-title">Лог сбора</div></div>
+        </div>
+        <div class="log" id="collect-log">Ожидание запуска...</div>
+      </div>
+    </div>
+
+    <details class="card collect-sources-card" style="margin-top:16px">
+      <summary class="card-header" style="cursor:pointer;list-style:none">
+        <div class="card-icon ci-blue">📥</div>
+        <div><div class="card-title">Источники сбора</div><div class="card-sub">Пресеты и кнопки — клик включает/выключает (развернуть)</div></div>
+      </summary>
+      <div class="collect-sources-sticky">
+        <div class="preset-bar" id="collect-preset-bar">
+          <button type="button" class="preset-btn active" data-preset="biomedicine">🔬 Биомедицина</button>
+          <button type="button" class="preset-btn" data-preset="core">📄 Только CORE</button>
+          <button type="button" class="preset-btn" data-preset="aiml">🤖 AI / ML</button>
+          <button type="button" class="preset-btn" data-preset="economics">📊 Экономика</button>
+          <button type="button" class="preset-btn" data-preset="all">🌐 Все</button>
+          <button type="button" class="preset-btn" data-preset="none" style="margin-left:auto">✕ Очистить</button>
+        </div>
+        <div class="src-summary" id="src-selection-summary">Выбрано источников: …</div>
+      </div>
+      <div id="src-group" class="src-panels-grid">
+        <div class="src-section">
+          <div class="src-section-title">● Основной (полные тексты)</div>
+          <div class="src-row">
+            <button type="button" class="src-btn on" data-source="core">📄 CORE</button>
+          </div>
+        </div>
+        <div class="src-section">
+          <div class="src-section-title">● Дополнительные научные</div>
+          <div class="src-row">
+            <button type="button" class="src-btn on" data-source="pubmed">🔬 PubMed</button>
+            <button type="button" class="src-btn on" data-source="wikipedia">📖 Wikipedia</button>
+            <button type="button" class="src-btn on" data-source="semantic_scholar">🧠 Semantic Scholar</button>
+            <button type="button" class="src-btn on" data-source="arxiv">📄 arXiv</button>
+            <button type="button" class="src-btn" data-source="openalex">🔓 OpenAlex</button>
+            <button type="button" class="src-btn" data-source="europe_pmc">🇪🇺 Europe PMC</button>
+            <button type="button" class="src-btn" data-source="biorxiv">🧬 bioRxiv</button>
+            <button type="button" class="src-btn" data-source="doaj">📰 DOAJ</button>
+          </div>
+        </div>
+        <div class="src-section">
+          <div class="src-section-title">● IT / AI / ML</div>
+          <div class="src-row">
+            <button type="button" class="src-btn" data-source="github">🐙 GitHub</button>
+            <button type="button" class="src-btn" data-source="huggingface">🤗 HuggingFace</button>
+            <button type="button" class="src-btn" data-source="habr">🟠 Habr</button>
+          </div>
+        </div>
+        <div class="src-section">
+          <div class="src-section-title">● Экономика</div>
+          <div class="src-row">
+            <button type="button" class="src-btn" data-source="econpapers">📊 EconPapers</button>
+            <button type="button" class="src-btn" data-source="nber">📉 NBER</button>
+          </div>
+        </div>
+        <div class="src-section">
+          <div class="src-section-title">● Прочее</div>
+          <div class="src-row">
+            <button type="button" class="src-btn on" data-source="web">🌐 Web</button>
+          </div>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <!-- ── PUBMED CSV ── -->
+  <div class="panel" id="panel-pubmed-csv">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon ci-blue">📑</div>
+          <div>
+            <div class="card-title">PubMed CSV → RAG</div>
+            <div class="card-sub">Экспорт из PubMed (Send to → Citation manager). Абстракты + PMC full text</div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label">Путь к CSV-файлу *</div>
+          <input class="input" id="pubmed-csv-path" type="text"
+            placeholder="/Users/…/Downloads/csv-longevityM-set.csv"
+            value="/Users/sergeynosov/Downloads/csv-longevityM-set.csv">
+          <div style="font-size:11px;color:var(--text3);margin-top:4px">
+            Колонки: PMID, Title, Authors, PMCID, DOI … (стандартный экспорт PubMed)
+          </div>
+        </div>
+
+        <div class="row mb-12" style="gap:10px">
+          <div class="field" style="flex:1;margin-bottom:0">
+            <div class="label">Тема в базе *</div>
+            <select class="input" id="pubmed-csv-topic">
+              <option value="">— выберите тему —</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="check-row mb-12">
+          <input type="checkbox" id="pubmed-csv-pmc" checked>
+          <span>Скачивать полный текст из PMC (если есть PMCID и open access)</span>
+        </label>
+
+        <div id="pubmed-csv-preview" style="display:none;margin-bottom:12px;padding:12px;border-radius:8px;background:var(--bg3);font-size:12px"></div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-ghost" id="btn-pubmed-csv-preview" onclick="previewPubmedCsv()">👁 Предпросмотр</button>
+          <button class="btn btn-primary" id="btn-pubmed-csv" onclick="startPubmedCsv()" style="flex:1">▶ Загрузить в RAG</button>
+          <button class="btn btn-ghost" id="btn-pubmed-csv-stop" onclick="stopPubmedCsv()"
+            style="color:var(--red);border-color:var(--red);display:none">⛔ Стоп</button>
+        </div>
+        <div id="pubmed-csv-msg" style="font-size:12px;min-height:16px;margin-top:8px"></div>
+      </div>
+
+      <div class="card collect-log-card">
+        <div class="card-header">
+          <div class="card-icon ci-teal">🖥</div>
+          <div class="card-title">Лог импорта PubMed CSV</div>
+        </div>
+        <div class="log" id="pubmed-csv-log">Выберите CSV и тему, нажмите «Предпросмотр» или «Загрузить в RAG»…</div>
+      </div>
+    </div>
+
+  <!-- ── WEB CSV ── -->
+  <div class="panel" id="panel-web-csv">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon ci-teal">🔗</div>
+          <div>
+            <div class="card-title">Web CSV → RAG</div>
+            <div class="card-sub">Список ссылок: title, url, region, year — скрапинг и индексация в тему</div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label">Путь к CSV-файлу *</div>
+          <input class="input" id="web-csv-path" type="text"
+            placeholder="/Users/…/data/ingest_staging/…csv"
+            value="/Users/sergeynosov/AI_Projects/Knowledge_Base/AI_expert_group/health_knowledge_system/data/ingest_staging/ai_urban_governance_articles_complete.csv">
+          <div style="font-size:11px;color:var(--text3);margin-top:4px">
+            Колонки: <code>title</code>, <code>url</code> (обязательно), опционально region, year
+          </div>
+        </div>
+
+        <div class="row mb-12" style="gap:10px">
+          <div class="field" style="flex:1;margin-bottom:0">
+            <div class="label">Тема в базе *</div>
+            <select class="input" id="web-csv-topic">
+              <option value="">— выберите тему —</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="check-row mb-12">
+          <input type="checkbox" id="web-csv-toc" checked>
+          <span>Генерировать TOC через LLM (qwen3.5:4b — лучше для планирования ответов; дольше)</span>
+        </label>
+
+        <div id="web-csv-preview" style="display:none;margin-bottom:12px;padding:12px;border-radius:8px;background:var(--bg3);font-size:12px"></div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-ghost" onclick="previewWebCsv()">👁 Предпросмотр</button>
+          <button class="btn btn-primary" id="btn-web-csv" onclick="startWebCsv()" style="flex:1">▶ Загрузить в RAG</button>
+          <button class="btn btn-ghost" id="btn-web-csv-stop" onclick="stopWebCsv()"
+            style="color:var(--red);border-color:var(--red);display:none">⛔ Стоп</button>
+        </div>
+        <div id="web-csv-msg" style="font-size:12px;min-height:16px;margin-top:8px"></div>
+      </div>
+
+      <div class="card collect-log-card">
+        <div class="card-header">
+          <div class="card-icon ci-teal">🖥</div>
+          <div class="card-title">Лог импорта Web CSV</div>
+        </div>
+        <div class="log" id="web-csv-log">Укажите CSV и тему…</div>
+      </div>
+    </div>
+
+  <!-- ── FAILURES ── -->
+  <div class="panel" id="panel-failures">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon">⚠️</div>
+        <div><div class="card-title">Неудачи сбора</div>
+          <div class="card-sub">Источники, которые не удалось получить</div></div>
+        <div class="card-actions" style="margin-left:auto;display:flex;gap:8px">
+          <button class="btn btn-ghost btn-sm" onclick="loadFailures()">↻ Обновить</button>
+          <button class="btn btn-sm" style="background:var(--red);color:#fff" onclick="clearFailures()">🗑 Очистить</button>
+        </div>
+      </div>
+      <div id="failures-summary" style="padding:8px 0;font-size:12px;color:var(--text2)"></div>
+      <div style="overflow-x:auto">
+        <table class="data-table" id="failures-table">
+          <thead><tr>
+            <th>Время</th><th>Тема</th><th>Тип</th><th>URL / Запрос</th><th>Название</th><th>Причина</th><th>HTTP</th>
+          </tr></thead>
+          <tbody id="failures-tbody">
+            <tr><td colspan="7" style="color:var(--text3);text-align:center">Загрузка...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── QUERY ── -->
+  <div class="panel" id="panel-query">
+    <!-- Запрос + настройки -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon ci-blue">🔍</div>
+        <div><div class="card-title">RAG Запрос</div><div class="card-sub">Ctrl+Enter для выполнения</div></div>
+      </div>
+
+      <div class="field">
+        <textarea id="q-query" rows="3"
+          placeholder="Что такое HippoRAG и чем он лучше обычного RAG?"
+          onkeydown="if((e=event).ctrlKey&&e.key==='Enter')startQuery()"></textarea>
+      </div>
+
+      <!-- модель + темы -->
+      <div class="field" style="margin-bottom:12px">
+        <div class="label">Модель</div>
+        <select id="q-model"><option>Загрузка...</option></select>
+      </div>
+      <div class="field" style="margin-bottom:12px">
+        <div class="label">
+          Темы (фильтр)
+          <span style="color:var(--text3);font-weight:400"> — клик вкл/выкл, можно несколько; пусто = все темы</span>
+        </div>
+        <div class="tags" id="q-topic-checkboxes"></div>
+        <div class="row" style="gap:8px;margin-top:6px;align-items:center">
+          <div class="src-summary" id="q-topic-summary" style="flex:1;margin:0">Все темы</div>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="clearQueryTopics()">✕ Сбросить</button>
+        </div>
+      </div>
+
+      <!-- параметры -->
+      <div class="params-grid">
+        <div>
+          <div class="label" style="margin-bottom:6px">Формат ответа</div>
+          <div class="fmt-btns">
+            <button class="fmt-btn" onclick="setFmt('brief',this)">📋 Краткий</button>
+            <button class="fmt-btn active" onclick="setFmt('detailed',this)">📖 Подробный</button>
+            <button class="fmt-btn" onclick="setFmt('presentation',this)">🎯 Презентация</button>
+          </div>
+          <input type="hidden" id="q-fmt" value="detailed">
+        </div>
+        <div class="param-mini">
+          <div class="label">Чанков</div>
+          <input type="number" id="q-n-results" value="16" min="4" max="64" step="4" style="width:80px">
+        </div>
+        <div class="param-mini">
+          <div class="label">Макс. токенов</div>
+          <select id="q-max-tokens" style="width:110px">
+            <option value="2048">2 048</option>
+            <option value="4096">4 096</option>
+            <option value="8192" selected>8 192</option>
+            <option value="16384">16 384</option>
+            <option value="32768">32 768</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- режим поиска + кнопка -->
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px">
+        <div class="row gap-8" style="flex-wrap:wrap">
+          <div class="param-mini">
+            <div class="label">Режим поиска</div>
+            <select id="q-search-mode" style="width:150px">
+              <option value="vector">🔢 Vector only</option>
+              <option value="local">🏠 GraphRAG Local</option>
+              <option value="global">🌐 GraphRAG Global</option>
+              <option value="hypergraph">🕸 HyperGraph</option>
+              <option value="hybrid" selected>⚡ Hybrid (рекоменд.)</option>
+            </select>
+          </div>
+          <label class="check-row" style="margin-top:18px"><input type="checkbox" id="q-save" checked> Сохранить</label>
+          <label class="check-row" style="margin-top:18px" title="Дополнительная копия в Obsidian vault"><input type="checkbox" id="q-save-obsidian"> 📓 Obsidian</label>
+        </div>
+        <div class="row gap-8" style="margin-top:auto">
+          <button class="btn btn-ghost btn-sm" id="btn-copy" onclick="copyResult()" style="display:none">📋 Копировать</button>
+          <button class="btn btn-primary" id="btn-query" onclick="startQuery()">▶ Выполнить</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- лог + результат -->
+    <div class="two-col" id="query-bottom">
+      <div class="card" style="display:flex;flex-direction:column">
+        <div class="card-header" style="margin-bottom:10px">
+          <div class="card-icon ci-teal">🖥</div>
+          <div class="card-title">Выполнение</div>
+        </div>
+        <div class="log" id="query-log" style="flex:1;min-height:220px">Ожидание запроса...</div>
+      </div>
+      <div class="card" id="result-card" style="display:none;flex-direction:column">
+        <div class="card-header" style="margin-bottom:10px">
+          <div class="card-icon ci-green">✅</div>
+          <div class="card-title">Ответ</div>
+          <div style="margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span id="result-filename" style="font-size:11px;color:var(--text2);font-family:monospace"></span>
+            <button id="btn-download" class="btn btn-sm"
+              style="display:none;background:#4a67e8;color:#fff"
+              onclick="downloadResult()">⬇️ Скачать</button>
+          </div>
+        </div>
+        <div class="result-area" id="result-box" style="flex:1;min-height:220px;max-height:500px"></div>
+      </div>
+
+      <!-- Источники RAG-ответа -->
+      <div class="card" id="sources-card" style="display:none;flex-direction:column">
+        <div class="card-header" style="margin-bottom:10px">
+          <div class="card-icon" style="background:linear-gradient(135deg,#f59e0b,#d97706)">📚</div>
+          <div class="card-title">Источники</div>
+          <span id="sources-count" style="margin-left:8px;font-size:12px;color:var(--text2)"></span>
+          <div style="margin-left:auto">
+            <button class="btn btn-sm btn-ghost" onclick="toggleSources()">свернуть / развернуть</button>
+          </div>
+        </div>
+        <div id="sources-body">
+          <table style="width:100%;border-collapse:collapse;font-size:12px">
+            <thead>
+              <tr style="border-bottom:1px solid var(--border);color:var(--text2);text-align:left">
+                <th style="padding:4px 8px;width:28px">#</th>
+                <th style="padding:4px 8px">Название статьи</th>
+                <th style="padding:4px 8px;width:76px">Тип</th>
+                <th style="padding:4px 8px;width:50px">Год</th>
+                <th style="padding:4px 8px;width:150px">Журнал</th>
+                <th style="padding:4px 8px;width:72px">Ссылка</th>
+                <th style="padding:4px 8px;width:90px">Текст в базе</th>
+              </tr>
+            </thead>
+            <tbody id="sources-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PDF INGEST ── -->
+  <div class="panel" id="panel-pdf">
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon" style="background:linear-gradient(135deg,#e55,#c33)">📄</div>
+        <div><div class="card-title">Загрузка PDF / DOCX</div>
+          <div class="card-sub">Книги, отчёты, статьи — PDF и Word-документы (.docx автоматически конвертируются)</div></div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+        <!-- Файл -->
+        <div style="grid-column:1/-1">
+          <div class="label">PDF или DOCX файл *</div>
+          <input type="file" id="pdf-file" accept=".pdf,.docx,.doc"
+            style="width:100%;padding:8px;border:2px dashed var(--border);border-radius:8px;
+                   background:var(--bg3);color:var(--text1);cursor:pointer;box-sizing:border-box"
+            onchange="onPdfFileSelected(this)">
+          <div id="pdf-file-info" style="margin-top:4px;font-size:12px;color:var(--text2)"></div>
+        </div>
+
+        <!-- Название -->
+        <div>
+          <div class="label">Название <span style="color:var(--text3)">(из метаданных файла если пусто)</span></div>
+          <input class="input" id="pdf-title" placeholder="Название книги / документа">
+        </div>
+
+        <!-- Тема -->
+        <div>
+          <div class="label">Тема (slug)</div>
+          <select class="input" id="pdf-topic">
+            <option value="">— без привязки к теме —</option>
+          </select>
+        </div>
+
+        <!-- Тип источника -->
+        <div>
+          <div class="label">Тип источника</div>
+          <select class="input" id="pdf-source">
+            <option value="book">📚 Книга</option>
+            <option value="pdf" selected>📄 PDF статья</option>
+            <option value="report">📊 Отчёт</option>
+            <option value="manual">📋 Руководство</option>
+          </select>
+        </div>
+
+        <!-- URL -->
+        <div>
+          <div class="label">URL оригинала <span style="color:var(--text3)">(необязательно)</span></div>
+          <input class="input" id="pdf-url" placeholder="https://...">
+        </div>
+
+        <!-- OCR + Triples -->
+        <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding-top:20px">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" id="pdf-ocr" checked>
+            <span>OCR для страниц-сканов</span>
+          </label>
+          <span style="font-size:11px;color:var(--text3)">(pytesseract, rus+eng)</span>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" id="pdf-triples">
+            <span>Граф-триплеты</span>
+          </label>
+          <span style="font-size:11px;color:var(--text3)">(qwen3.5:9b, медленно)</span>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <button class="btn" id="btn-pdf-ingest"
+          style="background:linear-gradient(135deg,#e55,#c33);color:#fff;min-width:160px"
+          onclick="ingestPdf()">📥 Загрузить в базу</button>
+        <button class="btn" id="btn-pdf-images"
+          style="background:linear-gradient(135deg,#7c3aed,#5b21b6);color:#fff;min-width:180px"
+          onclick="ingestPdfImages()">🖼 Обработать картинки</button>
+        <select id="pdf-img-mode" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg2);color:var(--text1);font-size:13px">
+          <option value="auto">Авто (Ollama→текст)</option>
+          <option value="ollama">Ollama vision</option>
+          <option value="text">Только текст вокруг</option>
+        </select>
+        <select id="pdf-img-model" style="padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg2);color:var(--text1);font-size:13px">
+          <option value="qwen3.5:4b">qwen3.5:4b (быстро)</option>
+          <option value="qwen3.5:9b">qwen3.5:9b (лучше)</option>
+          <option value="qwen3.5:35b">qwen3.5:35b (медленно)</option>
+        </select>
+        <div id="pdf-status" style="font-size:13px;color:var(--text2)"></div>
+      </div>
+
+      <div id="pdf-result" style="display:none;margin-top:16px;padding:14px;border-radius:8px;background:var(--bg3);font-size:13px"></div>
+
+      <!-- Перетегирование — постоянный блок, управляется JS -->
+      <div id="pdf-retag-box" style="display:none;margin-top:12px;padding:12px 16px;border-radius:8px;background:var(--bg3);border:1px solid var(--accent);font-size:13px">
+        <b>🏷 Документ уже в базе</b> — чанков добавлено: 0.<br>
+        <span style="color:var(--text2)">Перетегировать существующие чанки в выбранную тему?</span><br><br>
+        <span style="color:var(--text3);font-size:11px" id="pdf-retag-info"></span><br><br>
+        <button id="btn-retag"
+          style="padding:7px 18px;background:var(--accent);color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600"
+          onclick="doRetag()">🏷 Перетегировать</button>
+      </div>
+
+      <div id="pdf-img-result" style="display:none;margin-top:16px;padding:14px;border-radius:8px;background:var(--bg3);font-size:13px"></div>
+    </div>
+  </div>
+
+  <!-- ── YOUTUBE ── -->
+  <div class="panel" id="panel-youtube">
+
+    <!-- ── Сбор с YouTube ── -->
+    <div class="two-col" style="margin-bottom:16px">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon ci-red">📺</div>
+          <div>
+            <div class="card-title">Сбор с YouTube</div>
+            <div class="card-sub">yt-dlp + Whisper по темам манифеста</div>
+          </div>
+        </div>
+
+        <div class="section-title" style="margin-bottom:6px">Темы <span style="color:var(--text3);font-weight:400">(не выбрано = все с YouTube-источниками)</span></div>
+        <div class="tags mb-12" id="yt-collect-topic-checkboxes"></div>
+
+        <div class="field" style="max-width:160px;margin-bottom:14px">
+          <div class="label">Макс. видео / источник</div>
+          <input type="number" id="yt-max-videos" value="50" min="1" max="500" title="На каждый youtube-источник в плане темы (канал или отдельное видео)">
+        </div>
+
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-primary" id="btn-yt-collect" onclick="startYoutubeCollect()" style="flex:1">▶ Запустить сбор</button>
+          <button class="btn btn-ghost" id="btn-yt-collect-stop" onclick="stopYoutubeCollect()" style="color:var(--red);border-color:var(--red);display:none">⛔ Стоп</button>
+        </div>
+      </div>
+
+      <div class="card" style="display:flex;flex-direction:column">
+        <div class="card-header" style="margin-bottom:10px">
+          <div class="card-icon ci-teal">🖥</div>
+          <div class="card-title">Лог сбора YouTube</div>
+        </div>
+        <div class="log" id="yt-collect-log" style="flex:1;min-height:200px">Ожидание запуска...</div>
+      </div>
+    </div>
+
+    <!-- ── Одно видео по URL ── -->
+    <div class="two-col" style="margin-bottom:16px">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon" style="background:rgba(255,99,71,0.15)">🔗</div>
+          <div>
+            <div class="card-title">Одно видео по URL</div>
+            <div class="card-sub">Скачать аудио, транскрибировать Whisper и загрузить в RAG</div>
+          </div>
+        </div>
+        <div class="field">
+          <div class="label">Ссылка на видео</div>
+          <input type="url" id="yt-url" placeholder="https://www.youtube.com/watch?v=… или youtu.be/…"
+            style="width:100%;font-family:monospace;font-size:12px">
+        </div>
+        <div class="row mb-12" style="gap:10px">
+          <div class="field" style="flex:1;margin-bottom:0">
+            <div class="label">Тема <span style="color:var(--text3);font-weight:400">(опционально — если пусто, из названия видео)</span></div>
+            <select id="yt-url-topic"><option value="">— авто из названия —</option></select>
+          </div>
+          <div class="field" style="flex:0 0 150px;margin-bottom:0">
+            <div class="label">Язык видео</div>
+            <select id="yt-url-lang">
+              <option value="ru">Русский</option>
+              <option value="en">English</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-primary" id="btn-yt-url" onclick="startYoutubeUrlCollect()" style="flex:1">▶ Загрузить в RAG</button>
+          <button class="btn btn-ghost" id="btn-yt-url-stop" onclick="stopYoutubeCollect()" style="color:var(--red);border-color:var(--red);display:none">⛔ Стоп</button>
+        </div>
+        <div id="yt-url-msg" style="font-size:12px;min-height:16px;margin-top:8px"></div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column">
+        <div class="card-header" style="margin-bottom:10px">
+          <div class="card-icon ci-teal">🖥</div>
+          <div class="card-title">Лог (одно видео)</div>
+        </div>
+        <div class="log" id="yt-url-log" style="flex:1;min-height:200px">Вставьте URL — тема подставится из названия видео…</div>
+      </div>
+    </div>
+
+    <!-- ── Загрузка готовых транскрипций ── -->
+    <div class="two-col">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon" style="background:rgba(99,130,255,0.15)">📂</div>
+          <div>
+            <div class="card-title">Загрузка транскрипций</div>
+            <div class="card-sub">.txt / .json файлы от Whisper</div>
+          </div>
+        </div>
+        <div class="field">
+          <div class="label">Папка транскрипций</div>
+          <div id="yt-folder-display" style="font-size:12px;color:var(--text2);padding:8px 10px;background:var(--bg3);border-radius:6px;font-family:monospace">—</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:4px">Общая для всех: кэш Whisper после YouTube-сбора (<code>data/yt_cache</code>)</div>
+          <input type="hidden" id="yt-folder" value="">
+        </div>
+        <div class="row mb-12" style="gap:10px">
+          <div class="field" style="flex:1;margin-bottom:0">
+            <div class="label">Тема (привязка в базе)</div>
+            <select id="yt-topic"><option value="">— выберите —</option></select>
+          </div>
+          <div class="field" style="flex:0 0 150px;margin-bottom:0">
+            <div class="label">Язык транскрипций</div>
+            <select id="yt-lang">
+              <option value="en">English</option>
+              <option value="ru">Русский</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn btn-primary" id="btn-yt" onclick="startTranscribe()" style="width:100%">▶ Загрузить в базу</button>
+        <div id="yt-msg" style="font-size:12px;min-height:16px;margin-top:8px"></div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column">
+        <div class="card-header" style="margin-bottom:10px">
+          <div class="card-icon ci-teal">🖥</div>
+          <div class="card-title">Лог загрузки</div>
+        </div>
+        <div class="log" id="yt-log" style="flex:1;min-height:200px">Ожидание...</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── CHAT ── -->
+  <div class="panel" id="panel-chat" style="height:calc(100vh - 120px)">
+    <div class="card" style="display:flex;flex-direction:column;flex:1;min-height:0;height:100%">
+
+      <!-- Шапка: темы + кнопка нового чата -->
+      <div class="card-header" style="flex-shrink:0;flex-wrap:wrap;gap:8px">
+        <div class="card-icon" style="background:linear-gradient(135deg,#6366f1,#818cf8)">💬</div>
+        <div style="flex:1;min-width:0">
+          <div class="card-title">Диалог с базой знаний</div>
+          <div class="card-sub" id="chat-session-label">Новая сессия</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <select id="chat-topic-sel" class="input"
+            style="height:28px;font-size:12px;padding:0 6px;min-width:160px;max-width:220px"
+            title="Фильтр по теме">
+            <option value="">— все темы —</option>
+          </select>
+          <button class="btn btn-ghost btn-sm" onclick="chatClear()" title="Очистить историю">🗑 Очистить</button>
+          <button class="btn btn-ghost btn-sm" onclick="chatNew()" title="Новый диалог">✚ Новый чат</button>
+        </div>
+      </div>
+
+      <!-- Лента сообщений -->
+      <div id="chat-messages"
+        style="flex:1;overflow-y:auto;padding:12px 4px;display:flex;flex-direction:column;gap:10px;min-height:0">
+        <div id="chat-empty" style="text-align:center;color:var(--text3);margin-top:40px;font-size:13px">
+          Задайте вопрос — я отвечу на основе базы знаний
+        </div>
+      </div>
+
+      <!-- Прикреплённый файл -->
+      <div id="chat-file-banner"
+        style="display:none;padding:6px 12px;background:var(--bg3);border-radius:6px;margin:0 0 6px;font-size:12px;
+               display:none;align-items:center;gap:8px">
+        <span>📎</span>
+        <span id="chat-file-name" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+        <button onclick="chatRemoveFile()" style="background:none;border:none;cursor:pointer;color:var(--red);font-size:14px">✕</button>
+      </div>
+
+      <!-- Поле ввода -->
+      <div style="flex-shrink:0;border-top:1px solid var(--border);padding-top:10px;display:flex;gap:6px;align-items:flex-end">
+        <label class="btn btn-ghost btn-sm" title="Прикрепить файл (.txt, .md, .csv, .json, .py)"
+          style="cursor:pointer;min-width:34px;text-align:center;padding:6px 8px">
+          📎
+          <input type="file" id="chat-file-input"
+            accept=".txt,.md,.csv,.json,.py,.js,.ts,.html,.xml,.yaml,.yml"
+            style="display:none" onchange="chatAttachFile(this)">
+        </label>
+        <textarea id="chat-input" rows="2"
+          placeholder="Введите вопрос… (Enter = отправить, Shift+Enter = новая строка)"
+          style="flex:1;resize:none;min-height:44px;max-height:120px"
+          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();chatSend()}"></textarea>
+        <button class="btn btn-primary" id="btn-chat-send" onclick="chatSend()"
+          style="padding:8px 16px;min-width:80px">
+          ▶ Отправить
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── GRAPHRAG ── -->
+  <div class="panel" id="panel-graphrag">
+
+    <!-- Статистика графа -->
+    <div class="stat-grid" id="graph-stat-cards">
+      <div class="stat-card"><div class="stat-num" id="gs-nodes">—</div><div class="stat-label">Узлов</div></div>
+      <div class="stat-card"><div class="stat-num" id="gs-edges">—</div><div class="stat-label">Рёбер</div></div>
+      <div class="stat-card"><div class="stat-num" id="gs-communities">—</div><div class="stat-label">Сообществ</div></div>
+      <div class="stat-card"><div class="stat-num" id="gs-hyperedges">—</div><div class="stat-label">Гиперрёбер</div></div>
+    </div>
+
+    <div class="two-col">
+
+      <!-- Сборка графа -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon" style="background:rgba(167,139,250,0.15)">🕸</div>
+          <div><div class="card-title">Построение графа знаний</div>
+            <div class="card-sub">Извлечение сущностей и связей из ChromaDB</div></div>
+        </div>
+
+        <div class="section-title" style="margin-bottom:6px">Тема <span style="color:var(--text3);font-weight:400">(не выбрано = все)</span></div>
+        <div class="row mb-12" style="gap:10px">
+          <div class="field" style="flex:1;margin-bottom:0">
+            <div class="label">Тема</div>
+            <select id="gr-topic"><option value="">— Все темы —</option></select>
+          </div>
+          <div class="field" style="flex:0 0 100px;margin-bottom:0">
+            <div class="label">Режим</div>
+            <select id="gr-mode">
+              <option value="resume">Resume</option>
+              <option value="rebuild">Rebuild</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom:10px">
+          <div class="label">Модель извлечения сущностей</div>
+          <select id="gr-model">
+            <option value="">— Авто (LLMRouter) —</option>
+            <option value="qwen3.5:4b">qwen3.5:4b — быстрый локальный</option>
+            <option value="qwen3.5:9b">qwen3.5:9b — средний локальный</option>
+            <option value="qwen3.6:35b">qwen3.6:35b — мощный локальный</option>
+            <option value="deepseek-v4-flash">deepseek-v4-flash — облако</option>
+          </select>
+        </div>
+
+        <div class="row mb-12" style="gap:10px">
+          <label class="check-row"><input type="checkbox" id="gr-communities" checked> Вычислить сообщества (Louvain)</label>
+          <label class="check-row"><input type="checkbox" id="gr-hypergraph" checked> Построить HyperGraph</label>
+        </div>
+
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-primary" id="btn-gr-build" onclick="startGraphBuild()" style="flex:1">▶ Запустить построение</button>
+          <button class="btn btn-ghost btn-sm" onclick="loadGraphStats()">↻ Статистика</button>
+        </div>
+        <div id="gr-msg" style="font-size:12px;min-height:16px;margin-top:8px"></div>
+      </div>
+
+      <!-- Генератор схемы -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon" style="background:rgba(45,212,191,0.15)">🧬</div>
+          <div><div class="card-title">Генератор схемы типов</div>
+            <div class="card-sub">AI подберёт типы сущностей под тему</div></div>
+        </div>
+
+        <div class="row mb-12" style="gap:10px">
+          <div class="field" style="flex:1;margin-bottom:0">
+            <div class="label">Тема</div>
+            <select id="sg-topic"><option value="">— выберите —</option></select>
+          </div>
+          <div class="field" style="flex:0 0 120px;margin-bottom:0">
+            <div class="label">Сэмплов</div>
+            <input type="number" id="sg-samples" value="8" min="3" max="20" style="width:80px">
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom:10px">
+          <div class="label">Модель генерации схемы</div>
+          <select id="sg-model">
+            <option value="">— Авто (DeepSeek) —</option>
+          </select>
+        </div>
+
+        <button class="btn btn-primary" id="btn-sg-gen" onclick="generateSchema()" style="width:100%;margin-bottom:10px">✨ Сгенерировать схему</button>
+        <div id="sg-msg" style="font-size:12px;min-height:16px;margin-bottom:8px"></div>
+        <div id="sg-result" style="display:none">
+          <div class="section-title">Результат</div>
+          <div class="preview-box" id="sg-preview" style="max-height:160px"></div>
+          <div style="font-size:11px;color:var(--text3);margin-top:6px" id="sg-rationale"></div>
+        </div>
+
+        <hr class="divider">
+        <div class="section-title">Существующие схемы</div>
+        <div id="sg-list" style="font-size:12px;color:var(--text2)">Загрузка...</div>
+      </div>
+    </div>
+
+    <!-- Лог построения -->
+    <div class="card" style="display:flex;flex-direction:column">
+      <div class="card-header" style="margin-bottom:10px">
+        <div class="card-icon ci-teal">🖥</div>
+        <div class="card-title">Лог построения графа</div>
+        <div class="card-actions">
+          <button class="btn btn-ghost btn-sm" onclick="document.getElementById('gr-log').textContent=''">✕ Очистить</button>
+        </div>
+      </div>
+      <div class="log" id="gr-log" style="min-height:180px">Ожидание запуска...</div>
+    </div>
+
+  </div>
+
+  <!-- ── ITERATIVE RAG ── -->
+  <div class="panel" id="panel-iterative">
+
+    <!-- Форма запуска -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon" style="background:linear-gradient(135deg,#6366f1,#8b5cf6)">🔄</div>
+        <div><div class="card-title">Iterative RAG</div><div class="card-sub">Автоматический сбор источников по открытым вопросам</div></div>
+      </div>
+
+      <div class="field">
+        <textarea id="ir-query" rows="3"
+          placeholder="Nickel toxicity in dentistry — mechanisms, diagnostics, alternatives..."></textarea>
+      </div>
+
+      <div class="row mb-12" style="gap:10px">
+        <div class="field" style="flex:1;margin-bottom:0">
+          <div class="label">Модель</div>
+          <select id="ir-model"><option>Загрузка...</option></select>
+        </div>
+        <div class="field" style="flex:1;margin-bottom:0">
+          <div class="label">Тема (фильтр)</div>
+          <select id="ir-topic"><option value="">— Все темы —</option></select>
+        </div>
+      </div>
+
+      <div class="row mb-12" style="gap:10px;flex-wrap:wrap">
+        <div class="param-mini">
+          <div class="label">Чанков / секцию</div>
+          <input type="number" id="ir-n-results" value="64" min="16" max="128" step="8" style="width:80px">
+        </div>
+        <div class="param-mini">
+          <div class="label">Макс. статей / вопрос</div>
+          <input type="number" id="ir-max-per-query" value="10" min="5" max="30" step="5" style="width:80px">
+        </div>
+        <div class="param-mini">
+          <div class="label">Макс. токенов</div>
+          <select id="ir-max-tokens" style="width:110px">
+            <option value="4096">4 096</option>
+            <option value="8192" selected>8 192</option>
+            <option value="16384">16 384</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Источники -->
+      <div class="field">
+        <div class="label" style="margin-bottom:8px">Источники для сбора <span style="color:var(--text3);font-weight:400">(клик — вкл/выкл)</span></div>
+        <div id="ir-src-group" class="src-row">
+          <button type="button" class="src-btn on" data-source="pubmed">🔬 PubMed</button>
+          <button type="button" class="src-btn on" data-source="arxiv">📄 arXiv</button>
+          <button type="button" class="src-btn" data-source="openalex">🔓 OpenAlex</button>
+          <button type="button" class="src-btn" data-source="semantic_scholar">🧠 Semantic Scholar</button>
+        </div>
+      </div>
+
+      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:4px">
+        <button class="btn btn-ghost btn-sm" id="ir-btn-stop" onclick="stopIterative()" style="display:none">⛔ Стоп</button>
+        <button class="btn btn-primary" id="ir-btn-start" onclick="startIterative()">▶ Запустить</button>
+      </div>
+    </div>
+
+    <!-- Статус-бейдж итерации -->
+    <div id="ir-iteration-bar" style="display:none;padding:10px 16px;border-radius:8px;
+         background:rgba(99,130,255,0.1);border:1px solid rgba(99,130,255,0.25);
+         margin-bottom:12px;font-size:13px;display:flex;align-items:center;gap:12px">
+      <span>Итерация: <strong id="ir-iter-num">—</strong></span>
+      <span>Статус: <strong id="ir-iter-status">—</strong></span>
+      <span style="color:var(--text2)">Чанков: <span id="ir-chunks-before">—</span> → <span id="ir-chunks-after">—</span></span>
+    </div>
+
+    <div class="two-col">
+      <!-- Лог -->
+      <div class="card" style="display:flex;flex-direction:column">
+        <div class="card-header" style="margin-bottom:10px">
+          <div class="card-icon ci-teal">🖥</div>
+          <div class="card-title">Выполнение</div>
+        </div>
+        <div class="log" id="ir-log" style="flex:1;min-height:280px">Ожидание запуска...</div>
+      </div>
+
+      <!-- Выбор вопросов -->
+      <div class="card" id="ir-questions-card" style="display:none;flex-direction:column">
+        <div class="card-header" style="margin-bottom:10px">
+          <div class="card-icon" style="background:linear-gradient(135deg,#f59e0b,#d97706)">❓</div>
+          <div class="card-title">Открытые вопросы</div>
+          <div style="margin-left:auto;font-size:12px;color:var(--text2)">Выберите для следующей итерации</div>
+        </div>
+        <div id="ir-questions-list" style="flex:1;overflow-y:auto;max-height:360px"></div>
+        <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+          <button class="btn btn-ghost btn-sm" onclick="irSelectAll()">Все</button>
+          <button class="btn btn-ghost btn-sm" onclick="irSelectNone()">Снять</button>
+          <button class="btn btn-ghost btn-sm" style="color:#e05252" onclick="irSendStop()">⛔ Завершить</button>
+          <button class="btn btn-primary btn-sm" onclick="irSendSelected()">▶ Продолжить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── MONITOR ── -->
+  <div class="panel" id="panel-monitor">
+
+    <!-- Топ-метрики -->
+    <div class="stat-grid" id="mon-kpi">
+      <div class="stat-card"><div class="stat-num" id="mon-chunks">—</div><div class="stat-label">Чанков в базе</div></div>
+      <div class="stat-card"><div class="stat-num" id="mon-entities">—</div><div class="stat-label">Сущностей в графе</div></div>
+      <div class="stat-card"><div class="stat-num" id="mon-edges">—</div><div class="stat-label">Связей в графе</div></div>
+      <div class="stat-card"><div class="stat-num" id="mon-queries">—</div><div class="stat-label">Запросов в сессии</div></div>
+    </div>
+
+    <!-- Сущности + Активность тем -->
+    <div class="two-col">
+
+      <!-- Entity list -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon" style="background:rgba(74,103,232,0.15)">🔬</div>
+          <div><div class="card-title">Сущности графа знаний</div>
+            <div class="card-sub">Топ по количеству связей</div></div>
+        </div>
+        <div class="row mb-12" style="gap:8px">
+          <input type="text" id="mon-ent-search" placeholder="Поиск сущности..." oninput="loadEntities()" style="flex:1;font-size:12px">
+          <select id="mon-ent-type" onchange="loadEntities()" style="flex:0 0 130px;font-size:12px">
+            <option value="">— Все типы —</option>
+          </select>
+        </div>
+        <div style="overflow-x:auto;max-height:340px;overflow-y:auto">
+          <table style="width:100%;border-collapse:collapse;font-size:12px" id="mon-ent-table">
+            <thead><tr style="position:sticky;top:0;background:var(--bg2)">
+              <th style="text-align:left;padding:5px 8px;color:var(--text2);font-weight:600">Сущность</th>
+              <th style="text-align:left;padding:5px 8px;color:var(--text2);font-weight:600">Тип</th>
+              <th style="text-align:right;padding:5px 8px;color:var(--text2);font-weight:600">Связи</th>
+              <th style="text-align:right;padding:5px 8px;color:var(--text2);font-weight:600">Чанков</th>
+              <th style="text-align:left;padding:5px 8px;color:var(--text2);font-weight:600">Темы</th>
+            </tr></thead>
+            <tbody id="mon-ent-body"><tr><td colspan="5" style="padding:20px;text-align:center;color:var(--text3)">Загрузка...</td></tr></tbody>
+          </table>
+        </div>
+        <div id="mon-ent-total" style="font-size:11px;color:var(--text3);margin-top:8px"></div>
+      </div>
+
+      <!-- Topics activity -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-icon" style="background:rgba(45,212,191,0.15)">📚</div>
+          <div><div class="card-title">Активность по темам</div>
+            <div class="card-sub">Источники и документы</div></div>
+        </div>
+        <div style="overflow-x:auto;max-height:400px;overflow-y:auto">
+          <table style="width:100%;border-collapse:collapse;font-size:12px">
+            <thead><tr style="position:sticky;top:0;background:var(--bg2)">
+              <th style="text-align:left;padding:5px 8px;color:var(--text2);font-weight:600">Тема</th>
+              <th style="text-align:right;padding:5px 8px;color:var(--text2);font-weight:600">Чанков</th>
+              <th style="text-align:left;padding:5px 8px;color:var(--text2);font-weight:600">Доля</th>
+            </tr></thead>
+            <tbody id="mon-topics-body"><tr><td colspan="3" style="padding:20px;text-align:center;color:var(--text3)">Загрузка...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Граф знаний (D3.js) -->
+    <div class="card">
+      <div class="card-header" style="margin-bottom:8px">
+        <div class="card-icon" style="background:rgba(167,139,250,0.15)">🕸</div>
+        <div style="flex:1"><div class="card-title">Граф знаний</div>
+          <div class="card-sub" id="mon-graph-sub">Визуализация сущностей и связей</div></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <select id="mon-graph-type-filter" onchange="filterGraphByType()" style="font-size:12px;width:140px">
+            <option value="">Все типы</option>
+          </select>
+          <input type="range" id="mon-graph-nodes" min="20" max="150" value="80"
+            oninput="document.getElementById('mon-graph-nodes-val').textContent=this.value"
+            onchange="loadGraphData()" style="width:80px">
+          <span id="mon-graph-nodes-val" style="font-size:12px;color:var(--text2);min-width:28px">80</span>
+          <span style="font-size:11px;color:var(--text3)">узлов</span>
+          <button class="btn btn-ghost btn-sm" onclick="loadGraphData()">↻</button>
+        </div>
+      </div>
+      <div id="mon-graph-container" style="position:relative;width:100%;height:520px;background:var(--bg2);border-radius:8px;overflow:hidden">
+        <svg id="mon-graph-svg" width="100%" height="100%"></svg>
+        <div id="mon-graph-tooltip" style="position:absolute;display:none;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 12px;font-size:12px;pointer-events:none;max-width:240px;box-shadow:0 4px 12px rgba(0,0,0,.12);z-index:10"></div>
+        <div id="mon-graph-legend" style="position:absolute;bottom:10px;left:10px;display:flex;flex-wrap:wrap;gap:6px;max-width:60%"></div>
+      </div>
+    </div>
+
+    <!-- История запросов -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-icon" style="background:rgba(245,158,11,0.15)">🔍</div>
+        <div><div class="card-title">История запросов</div>
+          <div class="card-sub">Детали LLM на каждом этапе</div></div>
+        <button class="btn btn-ghost btn-sm" onclick="loadQueryHistory()" style="margin-left:auto">↻ Обновить</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:12px" id="mon-hist-table">
+          <thead><tr style="background:var(--bg2)">
+            <th style="text-align:left;padding:6px 10px;color:var(--text2);font-weight:600;white-space:nowrap">Время</th>
+            <th style="text-align:left;padding:6px 10px;color:var(--text2);font-weight:600">Запрос</th>
+            <th style="text-align:left;padding:6px 10px;color:var(--text2);font-weight:600">Режим</th>
+            <th style="text-align:left;padding:6px 10px;color:var(--text2);font-weight:600">Модель RAG</th>
+            <th style="text-align:left;padding:6px 10px;color:var(--text2);font-weight:600">Тема</th>
+            <th style="text-align:right;padding:6px 10px;color:var(--text2);font-weight:600">Сек.</th>
+            <th style="text-align:right;padding:6px 10px;color:var(--text2);font-weight:600">Чанков</th>
+            <th style="text-align:left;padding:6px 10px;color:var(--text2);font-weight:600">Сущности</th>
+            <th style="text-align:left;padding:6px 10px;color:var(--text2);font-weight:600">Статус</th>
+          </tr></thead>
+          <tbody id="mon-hist-body"><tr><td colspan="9" style="padding:20px;text-align:center;color:var(--text3)">Нет запросов</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── TELEGRAM ── -->
+  <div class="panel" id="panel-telegram">
+    <div class="card" style="max-width:480px">
+      <div class="card-header">
+        <div class="card-icon ci-blue">✈️</div>
+        <div><div class="card-title">Telegram-бот</div><div class="card-sub">RAG через мессенджер</div></div>
+      </div>
+      <div class="tg-status">
+        <div class="tg-dot" id="tg-dot"></div>
+        <div>
+          <div class="tg-label" id="tg-status-text">—</div>
+          <div class="tg-sub">Статус бота</div>
+        </div>
+      </div>
+      <div class="row gap-8">
+        <button class="btn btn-success" onclick="tgStart()">▶ Запустить</button>
+        <button class="btn btn-danger"  onclick="tgStop()">■ Остановить</button>
+      </div>
+      <div id="tg-msg" style="font-size:12px;min-height:16px;margin-top:10px"></div>
+    </div>
+  </div>
+
+</main>
+</div><!-- /app -->
+
+<div id="toast-container"></div>
+
+<script>
+const API = window.location.origin;
+let TOPICS = {};
+let _pendingPlan = null;
+let _collectES       = null;
+let _queryES         = null;
+let _ytES            = null;
+let _ytCollectES     = null;
+let _ytUrlES         = null;
+let _lastSavedPath = null;
+
+function _savedPathIsLocalDownloads(path) {
+  if (!path) return false;
+  return /\/Downloads\//.test(path) || /\/Загрузки\//.test(path);
+}
+
+function applyQuerySavedPaths(ev) {
+  if (!ev || !ev.saved_path) return;
+  _lastSavedPath = ev.saved_path;
+  const fnEl = document.getElementById('result-filename');
+  if (fnEl) {
+    let label = '💾 ' + (ev.saved_name || ev.saved_path.split('/').pop());
+    if (ev.obsidian_path) label += ' | 📓 ' + ev.obsidian_path;
+    fnEl.textContent = label;
+    fnEl.style.color = 'var(--green, #22c55e)';
+  }
+  const dlBtn = document.getElementById('btn-download');
+  if (dlBtn) {
+    dlBtn.style.display = 'inline-flex';
+    if (_savedPathIsLocalDownloads(ev.saved_path)) {
+      dlBtn.textContent = '💾 В Загрузках';
+      dlBtn.title = ev.saved_path;
+    } else {
+      dlBtn.textContent = '⬇️ Скачать';
+      dlBtn.title = ev.saved_path || '';
+    }
+  }
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+function toast(msg, type='info', ms=3500) {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  const c = document.getElementById('toast-container');
+  c.appendChild(el);
+  setTimeout(() => { el.style.opacity='0'; el.style.transition='opacity 0.3s';
+    setTimeout(()=>el.remove(), 350); }, ms);
+}
+
+// ─── Tabs ─────────────────────────────────────────────────────────────────────
+function switchTab(name) {
+  ['status','topics','collect','pubmed-csv','web-csv','pdf','query','chat','youtube','telegram','failures','graphrag','monitor','iterative'].forEach(n => {
+    document.getElementById('nav-'+n)?.classList.toggle('active', n===name);
+    document.getElementById('panel-'+n)?.classList.toggle('active', n===name);
+  });
+  if (name==='status')   loadStatus();
+  if (name==='failures') loadFailures();
+  if (name==='topics')   loadTopicsList();
+  if (name==='graphrag')   { loadGraphStats(); loadSchemaList(); populateGraphTopics(); }
+  if (name==='monitor')    { loadMonitor(); }
+  if (name==='youtube')   { loadYoutubeTab(); }
+  if (name==='iterative')  { irPopulateSelects(); }
+  if (name==='collect')    updateSourceSummary();
+  if (name==='pubmed-csv') fillPubmedCsvTopics(TOPICS);
+  if (name==='web-csv') fillWebCsvTopics(TOPICS);
+}
+
+// ─── Collect source buttons ───────────────────────────────────────────────────
+function getSelectedSources() {
+  return [...document.querySelectorAll('#src-group .src-btn.on')]
+    .map(btn => btn.dataset.source)
+    .filter(Boolean);
+}
+
+function setSourceButton(btn, on) {
+  if (!btn) return;
+  btn.classList.toggle('on', !!on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
+function updateSourceSummary() {
+  const el = document.getElementById('src-selection-summary');
+  const runEl = document.getElementById('collect-run-summary');
+  const sel = getSelectedSources();
+  const q = document.getElementById('collect-main-query')?.value.trim() || '';
+  const text = !sel.length
+    ? '⚠️ Не выбран ни один источник — нажмите кнопку или пресет выше'
+    : `Выбрано: ${sel.length} — ${sel.join(', ')}`;
+  const runText = !sel.length
+    ? '⚠️ Выберите источники в блоке выше'
+    : (q
+      ? `▶ Сбор по запросу «${q.length > 48 ? q.slice(0, 48) + '…' : q}» → ${sel.join(', ')}`
+      : `▶ Сбор без запроса → ${sel.join(', ')} (нужен план темы или поле запроса)`);
+  if (el) {
+    if (!sel.length) {
+      el.style.color = '#c0392b';
+      el.style.borderColor = '#e57373';
+    } else {
+      el.style.color = 'var(--accent)';
+      el.style.borderColor = 'var(--border)';
+    }
+    el.textContent = text;
+  }
+  if (runEl) {
+    runEl.style.color = !sel.length ? '#c0392b' : (q ? 'var(--accent)' : 'var(--orange)');
+    runEl.textContent = runText;
+  }
+}
+
+function getIrSelectedSources() {
+  return [...document.querySelectorAll('#ir-src-group .src-btn.on')]
+    .map(btn => btn.dataset.source)
+    .filter(Boolean);
+}
+
+function initIrSourceButtons() {
+  const root = document.getElementById('ir-src-group');
+  if (!root || root.dataset.delegateBound) return;
+  root.dataset.delegateBound = '1';
+  root.addEventListener('click', (e) => {
+    const btn = e.target.closest('.src-btn');
+    if (!btn || !root.contains(btn)) return;
+    setSourceButton(btn, !btn.classList.contains('on'));
+  });
+}
+
+function initCollectSourceButtons() {
+  const root = document.getElementById('src-group');
+  if (!root || root.dataset.delegateBound) return;
+  root.dataset.delegateBound = '1';
+  root.addEventListener('click', (e) => {
+    const btn = e.target.closest('.src-btn');
+    if (!btn || !root.contains(btn)) return;
+    setSourceButton(btn, !btn.classList.contains('on'));
+    document.querySelectorAll('#collect-preset-bar .preset-btn').forEach(b => b.classList.remove('active'));
+    updateSourceSummary();
+  });
+
+  const presetBar = document.getElementById('collect-preset-bar');
+  if (presetBar && !presetBar.dataset.delegateBound) {
+    presetBar.dataset.delegateBound = '1';
+    presetBar.addEventListener('click', (e) => {
+      const pb = e.target.closest('.preset-btn[data-preset]');
+      if (!pb) return;
+      applyPreset(pb.dataset.preset, pb);
+    });
+  }
+}
+
+function initIrSourceTags() {
+  document.querySelectorAll('#panel-iterative label.tag').forEach(label => bindCheckboxTag(label));
+}
+
+function bindCheckboxTag(label, onChange) {
+  if (!label || label.dataset.tagBound) return;
+  label.dataset.tagBound = '1';
+  label.addEventListener('click', (e) => {
+    const cb = label.querySelector('input[type=checkbox]');
+    if (!cb) return;
+    if (e.target === cb) return;
+    e.preventDefault();
+    cb.checked = !cb.checked;
+    label.classList.toggle('on', cb.checked);
+    if (onChange) onChange(cb);
+  });
+}
+
+function getSelectedQueryTopics() {
+  return [...document.querySelectorAll('#q-topic-checkboxes input[type=checkbox]:checked')]
+    .map(i => i.value)
+    .filter(Boolean);
+}
+
+function updateQueryTopicSummary() {
+  const el = document.getElementById('q-topic-summary');
+  if (!el) return;
+  const sel = getSelectedQueryTopics();
+  if (!sel.length) {
+    el.textContent = 'Все темы (фильтр не задан)';
+    el.style.color = 'var(--text2)';
+    return;
+  }
+  const names = sel.map(k => (TOPICS[k]?.name_ru || k).slice(0, 28));
+  el.style.color = 'var(--accent)';
+  el.textContent = `Выбрано ${sel.length}: ${names.slice(0, 3).join(' · ')}${sel.length > 3 ? ` · +${sel.length - 3}` : ''}`;
+}
+
+function clearQueryTopics() {
+  document.querySelectorAll('#q-topic-checkboxes input[type=checkbox]').forEach(cb => {
+    cb.checked = false;
+    cb.closest('label')?.classList.remove('on');
+  });
+  updateQueryTopicSummary();
+}
+
+function buildQueryTopicCheckboxes() {
+  const el = document.getElementById('q-topic-checkboxes');
+  if (!el) return;
+  const prev = new Set(getSelectedQueryTopics());
+  el.innerHTML = '';
+  Object.entries(TOPICS).forEach(([key, t]) => {
+    const label = document.createElement('label');
+    label.className = 'tag' + (prev.has(key) ? ' on' : '');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.name = 'q-topic';
+    cb.value = key;
+    cb.checked = prev.has(key);
+    cb.style.display = 'none';
+    label.appendChild(cb);
+    const fullName = t.name_ru || key;
+    const shortName = fullName.length > 32 ? fullName.slice(0, 32) + '…' : fullName;
+    label.appendChild(document.createTextNode(`${t.emoji || '📁'} ${shortName}`));
+    label.title = `${fullName} (${key})`;
+    bindCheckboxTag(label, updateQueryTopicSummary);
+    el.appendChild(label);
+  });
+  updateQueryTopicSummary();
+}
+
+// ─── Source presets ────────────────────────────────────────────────────────────
+const _PRESETS = {
+  biomedicine: ['core', 'pubmed', 'wikipedia', 'semantic_scholar', 'arxiv', 'web'],
+  core:        ['core'],
+  aiml:        ['arxiv', 'semantic_scholar', 'github', 'huggingface', 'habr', 'wikipedia', 'web'],
+  economics:   ['econpapers', 'nber', 'wikipedia', 'web'],
+  all:         ['core','pubmed','wikipedia','semantic_scholar','arxiv','openalex',
+                 'europe_pmc','biorxiv','doaj','github','huggingface','habr',
+                 'econpapers','nber','web'],
+  none:        [],
+};
+
+function applyPreset(name, btn) {
+  const active = new Set(_PRESETS[name] || []);
+  document.querySelectorAll('#src-group .src-btn').forEach(sourceBtn => {
+    setSourceButton(sourceBtn, active.has(sourceBtn.dataset.source));
+  });
+  document.querySelectorAll('#collect-preset-bar .preset-btn').forEach(b => b.classList.remove('active'));
+  if (btn && name !== 'none') btn.classList.add('active');
+  updateSourceSummary();
+}
+
+initCollectSourceButtons();
+initIrSourceButtons();
+applyPreset('biomedicine', document.querySelector('#collect-preset-bar .preset-btn[data-preset="biomedicine"]'));
+document.getElementById('collect-main-query')?.addEventListener('input', updateSourceSummary);
+
+// ─── Format ───────────────────────────────────────────────────────────────────
+function setFmt(val, btn) {
+  document.querySelectorAll('.fmt-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('q-fmt').value = val;
+}
+
+// ─── Status ───────────────────────────────────────────────────────────────────
+async function loadStatus() {
+  try {
+    const d = await fetch(API + '/api/status').then(r => r.json());
+
+    document.getElementById('top-chunks').textContent  = d.db_chunks ?? '—';
+    document.getElementById('top-collect').textContent = d.collect ?? '—';
+    document.getElementById('top-query').textContent   = d.query ?? '—';
+    document.getElementById('top-tg').textContent      = d.telegram ?? '—';
+    document.getElementById('status-ts').textContent   = 'обновлено ' + new Date(d.timestamp).toLocaleTimeString();
+
+    ['collect','query'].forEach(k => {
+      const dot = document.getElementById('dot-'+k);
+      if (dot) { dot.className = 'hstat-dot'; dot.classList.add(d[k]==='running'?'running':'idle'); }
+    });
+
+    // Автоподключение к SSE если сбор уже идёт (например после перезагрузки страницы)
+    const collectBanner = document.getElementById('collect-active-banner');
+    if (d.collect === 'running' && (!_collectES || _collectES.readyState === EventSource.CLOSED)) {
+      if (collectBanner) collectBanner.style.display = 'block';
+      const log = document.getElementById('collect-log');
+      const btn = document.getElementById('btn-collect');
+      const btnStop = document.getElementById('btn-collect-stop');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Сбор идёт…'; }
+      if (btnStop) { btnStop.style.display = 'inline-flex'; }
+      if (_collectES) _collectES.close();
+
+      // Сначала загружаем буфер уже накопленных сообщений
+      fetch(API + '/api/collect/log').then(r => r.json()).then(data => {
+        if (log) {
+          log.textContent = '';
+          (data.messages || []).forEach(ev => {
+            log.textContent += `[${ev.ts}] ${ev.msg}\n`;
+          });
+          log.textContent += '--- подключение к live-потоку ---\n';
+          log.scrollTop = log.scrollHeight;
+        }
+      }).catch(() => { if (log) log.textContent = '--- подключение к live-потоку ---\n'; });
+
+      // Затем подписываемся на новые события
+      _collectES = new EventSource(API + '/api/collect/stream');
+      _collectES.onmessage = e => {
+        const ev = JSON.parse(e.data); if (ev.ping) return;
+        const line = `[${ev.ts}] ${ev.msg}\n`;
+        if (log) { log.textContent += line; log.scrollTop = log.scrollHeight; }
+        if (ev.done || ev.error) {
+          _collectES.close();
+          if (btn) { btn.disabled = false; btn.textContent = '▶ Запустить сбор'; }
+          if (btnStop) { btnStop.style.display = 'none'; }
+          loadStatus(); if (ev.done) toast('Сбор завершён', 'ok');
+        }
+      };
+    } else if (collectBanner) {
+      collectBanner.style.display = 'none';
+    }
+
+    const dotTg = document.getElementById('dot-tg');
+    if (dotTg) { dotTg.className = 'hstat-dot'; dotTg.classList.add(d.telegram==='running'?'running':'stopped'); }
+    updateTgDot(d.telegram);
+
+    const topics      = d.topics       || {};
+    const topicsDocs  = d.topics_docs  || {};
+    const topicsFull  = d.topics_fulltext || {};
+    const topicsAbs   = d.topics_abstracts || {};
+    const topicsImgs  = d.topics_images|| {};
+    const topicsNames = d.topics_names || {};
+    const keys = Object.keys(topics).sort();
+    const total      = Object.values(topics).reduce((a,b)=>a+b,0);
+    const totalDocs  = Object.values(topicsDocs).reduce((a,b)=>a+b,0);
+    const totalFull  = Object.values(topicsFull).reduce((a,b)=>a+b,0);
+    const totalAbs   = Object.values(topicsAbs).reduce((a,b)=>a+b,0);
+    const totalImgs  = Object.values(topicsImgs).reduce((a,b)=>a+b,0);
+
+    // stat cards
+    const sc = document.getElementById('stat-cards');
+    sc.innerHTML = `
+      <div class="stat-card"><div class="stat-num">${d.db_chunks??0}</div><div class="stat-label">Всего чанков</div></div>
+      <div class="stat-card"><div class="stat-num">${totalDocs||'—'}</div><div class="stat-label">Статей</div></div>
+      <div class="stat-card"><div class="stat-num" style="color:var(--green)">${totalFull||'—'}</div><div class="stat-label">Полные тексты</div></div>
+      <div class="stat-card"><div class="stat-num" style="color:var(--orange)">${totalAbs||'—'}</div><div class="stat-label">Абстракты</div></div>
+      <div class="stat-card"><div class="stat-num">${keys.length}</div><div class="stat-label">Тем в базе</div></div>
+      <div class="stat-card"><div class="stat-num">${totalImgs||0}</div><div class="stat-label">🖼 Картинок</div></div>
+      <div class="stat-card"><div class="stat-num" style="font-size:18px">${d.collect??'—'}</div><div class="stat-label">Сбор</div></div>
+    `;
+
+    const tbody = document.getElementById('status-table');
+    tbody.innerHTML = '';
+    keys.forEach(k => {
+      const n    = topics[k];
+      const docs = topicsDocs[k] || 0;
+      const full = topicsFull[k] || 0;
+      const abs  = topicsAbs[k] || 0;
+      const imgs = topicsImgs[k] || 0;
+      const pct  = total ? Math.round(n/total*100) : 0;
+      const displayName = topicsNames[k] || k;
+      // Укороченное отображение: первые 60 символов
+      const shortName = displayName.length > 60 ? displayName.slice(0, 60) + '…' : displayName;
+      const tr   = document.createElement('tr');
+      tr.innerHTML = `
+        <td>
+          <div style="display:flex;align-items:center;gap:6px">
+            <div>
+              <div style="font-weight:500" title="${displayName.replace(/"/g,'&quot;')}">${shortName}</div>
+              <div style="color:var(--text3);font-size:10px;font-family:monospace">${k}</div>
+            </div>
+            <button data-key="${k}" data-name="${displayName.replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="startRename(this.dataset.key, this.dataset.name)" title="Переименовать"
+              style="background:none;border:none;cursor:pointer;color:var(--text3);font-size:13px;padding:2px 4px;flex-shrink:0">✏️</button>
+          </div>
+        </td>
+        <td style="font-weight:600;color:var(--accent)">${docs}</td>
+        <td style="font-weight:600;color:var(--green)">${full||'—'}</td>
+        <td style="font-weight:600;color:var(--orange)">${abs||'—'}</td>
+        <td>${n}</td>
+        <td style="color:${imgs?'var(--accent)':'var(--text3)'}">${imgs||'—'}</td>
+        <td><div style="display:flex;align-items:center;gap:8px">
+          <div style="flex:1;height:4px;background:var(--bg4);border-radius:2px">
+            <div style="width:${pct}%;height:100%;background:var(--grad);border-radius:2px"></div>
+          </div>
+          <span style="color:var(--text2);font-size:11px;width:30px;text-align:right">${pct}%</span>
+        </div></td>`;
+      tbody.appendChild(tr);
+    });
+    if (keys.length) {
+      const tr = document.createElement('tr');
+      tr.className = 'sum-row';
+      tr.innerHTML = `<td>Σ по темам / всего</td><td>${totalDocs}</td><td>${totalFull||'—'}</td><td>${totalAbs||'—'}</td><td>${total} / ${d.db_chunks}</td><td>${totalImgs||0}</td><td></td>`;
+      tbody.appendChild(tr);
+    }
+  } catch(e) { console.error(e); }
+}
+
+function fillDedupTopics(topics) {
+  const sel = document.getElementById('dedup-topic-sel');
+  if (!sel) return;
+  while (sel.options.length > 1) sel.remove(1);
+  Object.entries(topics || {}).forEach(([k, v]) => {
+    const o = document.createElement('option');
+    o.value = k;
+    o.textContent = `${v.emoji||''} ${v.name_ru||k}`.trim();
+    sel.appendChild(o);
+  });
+}
+
+async function runDedup() {
+  const btn = document.getElementById('btn-dedup');
+  const box = document.getElementById('dedup-result');
+  const topicSel = document.getElementById('dedup-topic-sel');
+  const topic = topicSel?.value || null;
+  btn.disabled = true;
+  btn.textContent = '⏳ Анализирую...';
+  box.style.display = 'none';
+  try {
+    const body = topic ? JSON.stringify({topic}) : '{}';
+    const d = await fetch(API + '/api/dedup', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body,
+    }).then(r => r.json());
+    if (d.error) {
+      box.style.background = 'var(--err-bg, #fee)';
+      box.innerHTML = `❌ ${d.error}`;
+      box.style.display = 'block';
+      return;
+    }
+    if (d.removed_docs === 0) {
+      box.innerHTML = '✅ Дублей не найдено — база чистая.';
+    } else {
+      let rows = d.duplicates.map(dup =>
+        `<tr><td style="padding:3px 8px">${dup.source}</td>
+             <td style="padding:3px 8px">${dup.title}</td>
+             <td style="padding:3px 8px;text-align:center">${dup.kept_chunks}</td>
+             <td style="padding:3px 8px;color:#e55;text-align:center">${dup.removed_doc_ids.length}</td></tr>`
+      ).join('');
+      box.innerHTML = `
+        <b>🧹 Удалено: ${d.removed_docs} дублей-документов, ${d.removed_chunks} чанков</b>
+        <table style="width:100%;margin-top:8px;border-collapse:collapse;font-size:11px">
+          <thead><tr style="color:var(--text2);border-bottom:1px solid var(--border)">
+            <th style="padding:3px 8px;text-align:left">Источник</th>
+            <th style="padding:3px 8px;text-align:left">Название</th>
+            <th style="padding:3px 8px">Оставлено чанков</th>
+            <th style="padding:3px 8px">Удалено копий</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+    }
+    box.style.display = 'block';
+    loadStatus();  // обновляем счётчики
+    toast(d.removed_docs > 0 ? `Удалено ${d.removed_docs} дублей` : 'Дублей нет', 'ok');
+  } catch(e) {
+    box.innerHTML = `❌ ${e}`;
+    box.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🧹 Дедупликация';
+  }
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+async function loadModels() {
+  try {
+    const data = await fetch(API + '/api/models').then(r => r.json());
+    // Дропдауны с фиксированным первым вариантом (авто) — не трогаем первый option
+    const targetsFixed = ['sg-model','collect-toc-model','collect-triple-model'];
+    // Дропдауны без авто-варианта — полностью перезаполняем
+    const targets = ['q-model','t-plan-model','ap-model'];
+
+    // Вспомогательная функция: строит optgroup'ы из data
+    function fillModelOptions(sel, data) {
+      if (data.local?.length) {
+        const g = document.createElement('optgroup'); g.label = '🖥 Локальные (Ollama)';
+        data.local.forEach(m => { const o = document.createElement('option'); o.value=m; o.textContent=m; g.appendChild(o); });
+        sel.appendChild(g);
+      }
+      if (data.cloud?.length) {
+        const g = document.createElement('optgroup'); g.label = '☁️ Облако';
+        data.cloud.forEach(m => { const o = document.createElement('option'); o.value=m; o.textContent=m.replace('deepseek/','')+' (облако)'; g.appendChild(o); });
+        sel.appendChild(g);
+      }
+    }
+
+    targets.forEach(id => {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      sel.innerHTML = '';
+      fillModelOptions(sel, data);
+    });
+
+    // Для дропдаунов с авто-вариантом — добавляем модели после первого option
+    targetsFixed.forEach(id => {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      // Сохраняем первый option (авто)
+      const firstOpt = sel.options[0];
+      sel.innerHTML = '';
+      if (firstOpt) sel.appendChild(firstOpt);
+      fillModelOptions(sel, data);
+    });
+  } catch(e) { console.warn('loadModels:', e); }
+}
+
+// ─── Topics ───────────────────────────────────────────────────────────────────
+async function loadTopics() {
+  const el = document.getElementById('topic-checkboxes');
+  try {
+    TOPICS = await fetch(API + '/api/topics').then(r => r.json());
+    buildTopicCheckboxes();
+    buildTopicFilter();
+    fillPdfTopics(TOPICS);
+    fillPubmedCsvTopics(TOPICS);
+    fillDedupTopics(TOPICS);
+    fillChatTopics(TOPICS);
+  } catch(e) {
+    console.error(e);
+    if (el) el.innerHTML = '<span style="color:var(--red);font-size:12px">Ошибка загрузки тем — обновите страницу</span>';
+  }
+}
+
+function buildTopicCheckboxes() {
+  // Основные чекбоксы сбора
+  const el = document.getElementById('topic-checkboxes');
+  if (el) {
+    el.innerHTML = '';
+    Object.entries(TOPICS).forEach(([key, t]) => {
+      const label = document.createElement('label');
+      label.className = 'tag';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.name = 'topic'; cb.value = key;
+      cb.style.display = 'none';
+      label.appendChild(cb);
+      const fullName = t.name_ru || key;
+      const shortName = fullName.length > 36 ? fullName.slice(0, 36) + '…' : fullName;
+      label.appendChild(document.createTextNode(`${t.emoji||'📁'} ${shortName}`));
+      label.title = `${fullName} (${key})`;
+      label.addEventListener('click', (e) => {
+        e.preventDefault();
+        const wasSelected = cb.checked;
+        document.querySelectorAll('#topic-checkboxes input[type=checkbox]').forEach(c => {
+          c.checked = false; c.closest('label').classList.remove('on');
+        });
+        if (!wasSelected) {
+          cb.checked = true; label.classList.add('on');
+          updateCollectTopicInfo(key, t);
+        } else {
+          updateCollectTopicInfo(null, null);
+        }
+      });
+      el.appendChild(label);
+    });
+  }
+
+  // Чекбоксы YouTube-сбора (мультивыбор)
+  const ytEl = document.getElementById('yt-collect-topic-checkboxes');
+  if (ytEl) {
+    ytEl.innerHTML = '';
+    Object.entries(TOPICS).forEach(([key, t]) => {
+      const sources = t.sources || [];
+      const hasYt = Array.isArray(sources) && sources.some(s => s.type === 'youtube');
+      if (!hasYt) return;
+      const label = document.createElement('label');
+      label.className = 'tag';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.name = 'yt-topic'; cb.value = key;
+      cb.style.display = 'none';
+      label.appendChild(cb);
+      label.appendChild(document.createTextNode(`${t.emoji||'📁'} ${t.name_ru||key}`));
+      label.addEventListener('click', (e) => {
+        e.preventDefault();
+        cb.checked = !cb.checked;
+        label.classList.toggle('on', cb.checked);
+      });
+      ytEl.appendChild(label);
+    });
+  }
+}
+
+function updateCollectTopicInfo(key, topic) {
+  const box      = document.getElementById('collect-topic-info');
+  const nameEl   = document.getElementById('collect-topic-info-name');
+  const countEl  = document.getElementById('collect-topic-src-count');
+  const queryEl  = document.getElementById('collect-main-query');
+  if (!box) return;
+  if (!key || !topic) { box.style.display = 'none'; updateSourceSummary(); return; }
+
+  const srcs = Array.isArray(topic.sources) ? topic.sources : [];
+  const n    = srcs.filter(s => (s?.query || s?.url || '').toString().trim()).length;
+  const queryText = (queryEl?.value || '').trim() || topic.name_ru || key.replace(/_/g, ' ');
+  const selected = getSelectedSources();
+  nameEl.textContent  = `${topic.emoji||'📁'} ${topic.name_ru||key}`;
+  if (n > 0) {
+    countEl.textContent = `${n} URL в плане темы — запрос необязателен`;
+    countEl.style.color = 'var(--accent)';
+  } else {
+    const srcLabel = selected.length ? selected.join(', ') : 'источники не выбраны';
+    countEl.textContent = `Нет URL в плане — запрос ниже → ${srcLabel}`;
+    countEl.style.color = selected.length ? 'var(--orange)' : '#c0392b';
+  }
+
+  if (n === 0 && queryEl && !queryEl.value.trim()) {
+    queryEl.value = topic.name_ru || key.replace(/_/g, ' ');
+  }
+  box.style.display = 'block';
+  updateSourceSummary();
+}
+
+function buildTopicFilter() {
+  buildQueryTopicCheckboxes();
+  ['yt-topic','yt-url-topic'].forEach(id => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    sel.innerHTML = '<option value="">— выберите тему —</option>';
+    Object.entries(TOPICS).forEach(([key,t]) => {
+      const o = document.createElement('option'); o.value=key; o.textContent=`${t.emoji||''} ${t.name_ru||key}`;
+      sel.appendChild(o);
+    });
+  });
+  const irTopic = document.getElementById('ir-topic');
+  if (irTopic) {
+    irTopic.innerHTML = '<option value="">— Все темы —</option>';
+    Object.entries(TOPICS).forEach(([key,t]) => {
+      const o = document.createElement('option'); o.value=key; o.textContent=`${t.emoji||''} ${t.name_ru||key}`;
+      irTopic.appendChild(o);
+    });
+  }
+  const ap = document.getElementById('ap-topic');
+  if (ap) {
+    ap.innerHTML = '<option value="">— выберите тему —</option>';
+    Object.entries(TOPICS).forEach(([key,t]) => {
+      const o = document.createElement('option'); o.value=key; o.textContent=`${t.emoji||''} ${t.name_ru||key}`;
+      ap.appendChild(o);
+    });
+  }
+}
+
+async function loadTopicsList() {
+  await loadTopics();
+  loadModels();
+  const el = document.getElementById('topics-list');
+  if (!el) return;
+  el.innerHTML = '';
+  const entries = Object.entries(TOPICS);
+  document.getElementById('topics-count').textContent = `${entries.length} тем`;
+  entries.forEach(([key,t]) => {
+    const badge = t.builtin
+      ? '<span class="badge badge-builtin">встроенная</span>'
+      : '<span class="badge badge-custom">custom</span>';
+    const del = t.builtin ? '' :
+      `<button class="btn btn-ghost btn-sm btn-icon" onclick="deleteTopic('${key}')" title="Удалить">✕</button>`;
+    const srcs = t.sources||t.queries||[];
+    const wN=srcs.filter(s=>s.type==='wikipedia'||(!s.type&&s.lang)).length;
+    const pN=srcs.filter(s=>s.type==='pubmed').length;
+    const wbN=srcs.filter(s=>s.type==='web').length;
+    const ytN=srcs.filter(s=>s.type==='youtube').length;
+    const noSources = !t.builtin && srcs.length === 0;
+    const hint = srcs.length ? `📖${wN} 🔬${pN} 🌐${wbN} 📺${ytN} · ${srcs.length} источников`
+                             : (t.builtin ? 'встроенная' : '<span style="color:var(--orange)">⚠ нет плана источников</span>');
+    const addSrcBtn = noSources
+      ? `<button class="btn btn-ghost btn-sm" onclick="openAppendSources('${key}')" title="Добавить источники к теме" style="color:var(--orange);border-color:var(--orange);opacity:0.8">+ план</button>`
+      : '';
+    const div = document.createElement('div');
+    div.className = 'topic-item';
+    div.innerHTML = `
+      <div class="topic-emoji">${t.emoji||'📁'}</div>
+      <div class="topic-info">
+        <div class="topic-name">${t.name_ru||key} <code style="font-size:10px;color:var(--text3)">${key}</code> ${badge}</div>
+        <div class="topic-meta">${hint}</div>
+      </div>
+      ${addSrcBtn}${del}`;
+    el.appendChild(div);
+  });
+}
+
+function openAppendSources(key) {
+  // Переключиться на панель Темы
+  showPanel('topics');
+  // Выбрать тему в дропдауне "Добавить источники"
+  setTimeout(() => {
+    const sel = document.getElementById('ap-topic');
+    if (sel) { sel.value = key; }
+    // Прокрутить к карточке "Добавить источники"
+    const btn = document.getElementById('btn-ap');
+    if (btn) btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const msg = document.getElementById('ap-msg');
+    if (msg) { msg.textContent = '👆 Выберите LLM или Perplexity для генерации плана'; msg.style.color = 'var(--accent)'; }
+  }, 100);
+}
+
+async function deleteTopic(key) {
+  if (!confirm(`Удалить тему «${key}»?`)) return;
+  const d = await fetch(API+'/api/topics/'+key,{method:'DELETE'}).then(r=>r.json());
+  if (d.error) toast('Ошибка: '+d.error,'err');
+  else { toast('Тема удалена','ok'); await loadTopicsList(); }
+}
+
+// ─── Topic Plan ───────────────────────────────────────────────────────────────
+async function generateTopicPlan(engine='llm') {
+  const query = document.getElementById('t-query').value.trim();
+  const msg   = document.getElementById('t-msg');
+  const model = document.getElementById('t-plan-model')?.value||'deepseek/deepseek-v4-flash';
+  const usePx = engine === 'perplexity';
+  if (!query) { msg.textContent='⚠ Введите описание темы'; msg.style.color='var(--orange)'; return; }
+  const btn = document.getElementById('btn-t-gen');
+  const btnPx = document.getElementById('btn-t-px');
+  btn.disabled=true; btnPx.disabled=true;
+  btn.textContent='⏳ LLM...'; btnPx.textContent='⏳ ...';
+  msg.textContent = usePx ? 'Perplexity ищет источники...' : (model.replace('deepseek/','')+' анализирует...');
+  msg.style.color='var(--text2)';
+  document.getElementById('t-preview').style.display='none';
+  try {
+    const resp = await fetch(API+'/api/topics/plan',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({query, model, engine, max_results: 20, max_queries: 5})});
+    let d;
+    try { d = await resp.json(); } catch (_) {
+      msg.textContent='❌ Ошибка сервера (не JSON). Перезапустите сервер и попробуйте снова.';
+      msg.style.color='var(--red)'; return;
+    }
+    if (!resp.ok || !d.ok || d.error || d.reason){
+      msg.textContent='❌ '+(d.error||d.reason||('HTTP '+resp.status));
+      msg.style.color='var(--red)'; return;
+    }
+    const plan=d.plan; _pendingPlan=plan;
+    document.getElementById('t-key').value=d.topic_key||plan.key||'';
+    document.getElementById('t-name').value=plan.name_ru||'';
+    document.getElementById('t-emoji').value=plan.emoji||'';
+    const srcs=plan.sources||plan.queries||[];
+    const wS=srcs.filter(s=>s.type==='wikipedia'||(!s.type&&s.lang));
+    const pS=srcs.filter(s=>s.type==='pubmed');
+    const wbS=srcs.filter(s=>s.type==='web');
+    const ytS=srcs.filter(s=>s.type==='youtube');
+    let lines=[`Всего: ${srcs.length}  (Wiki: ${wS.length}, PubMed: ${pS.length}, Web: ${wbS.length}, YT: ${ytS.length})\n`];
+    wS.forEach(s=>lines.push(`📖 Wiki [${s.lang||'?'}]  «${s.query}»  → ${s.limit||5}`));
+    pS.forEach(s=>lines.push(`🔬 PubMed  «${s.query}»  → ${s.limit||5}`));
+    wbS.forEach(s=>lines.push(`🌐 ${s.name||s.url}`));
+    ytS.forEach(s=>lines.push(`📺 ${s.name||s.url}`));
+    document.getElementById('t-sources-preview').textContent=lines.join('\n')||'(нет источников)';
+    document.getElementById('t-preview').style.display='block';
+    msg.textContent='';
+  } catch(e){msg.textContent='❌ '+e;msg.style.color='var(--red)';}
+  finally{
+    btn.disabled=false; btnPx.disabled=false;
+    btn.textContent='✨ LLM'; btnPx.textContent='🔍 Perplexity';
+  }
+}
+
+async function confirmCreateTopic() {
+  const key=document.getElementById('t-key').value.trim();
+  const name_ru=document.getElementById('t-name').value.trim();
+  const emoji=document.getElementById('t-emoji').value.trim();
+  const msg=document.getElementById('t-msg');
+  if(!key||!name_ru){msg.textContent='⚠ Заполните ключ и название';msg.style.color='var(--orange)';return;}
+  const sources=(_pendingPlan&&(_pendingPlan.sources||_pendingPlan.queries))||[];
+  const d=await fetch(API+'/api/topics',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({key,name_ru,emoji,sources})}).then(r=>r.json());
+  if(d.error){msg.textContent='❌ '+d.error;msg.style.color='var(--red)';}
+  else{toast(`Тема «${name_ru}» создана`,'ok');msg.textContent='';
+    document.getElementById('t-query').value='';
+    document.getElementById('t-preview').style.display='none';
+    _pendingPlan=null;await loadTopicsList();}
+}
+
+function cancelPreview(){document.getElementById('t-preview').style.display='none';_pendingPlan=null;}
+
+// ─── Append Sources ───────────────────────────────────────────────────────────
+async function appendSources(engine='llm') {
+  const topic=document.getElementById('ap-topic').value;
+  const model=document.getElementById('ap-model').value||'deepseek/deepseek-v4-flash';
+  const query=document.getElementById('ap-query').value.trim();
+  const msg=document.getElementById('ap-msg');
+  const btn=document.getElementById('btn-ap');
+  const btnPx=document.getElementById('btn-ap-px');
+  const usePx = engine === 'perplexity';
+  if(!topic){msg.textContent='⚠ Выберите тему';msg.style.color='var(--orange)';return;}
+  const effectiveQuery=query||(TOPICS[topic]?.name_ru||topic);
+  btn.disabled=true; btnPx.disabled=true;
+  btn.textContent='⏳ LLM...'; btnPx.textContent='⏳ ...';
+  msg.textContent= usePx ? 'Perplexity ищет URL...' : (model.replace('deepseek/','')+' подбирает источники...');
+  msg.style.color='var(--text2)';
+  document.getElementById('ap-preview').style.display='none';
+  try{
+    const resp=await fetch(API+'/api/topics/append-sources',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({key:topic,query:effectiveQuery,model,engine,max_results:20,max_queries:5})});
+    let d;
+    try { d = await resp.json(); } catch (_) {
+      msg.textContent='❌ Ошибка сервера (не JSON)'; msg.style.color='var(--red)'; return;
+    }
+    if (!resp.ok || !d.ok) {
+      msg.textContent='❌ '+(d.error||d.reason||('HTTP '+resp.status));
+      msg.style.color='var(--red)';
+      console.error('append-sources error:', d);
+      return;
+    }
+    const added = d.added ?? d.save_result?.added ?? 0;
+    const total = d.total ?? d.save_result?.total ?? 0;
+    const fresh = d.new_sources ?? d.save_result?.new_sources ?? [];
+    if (added === 0) {
+      msg.textContent= usePx
+        ? '⚠ Новых URL нет (дубликаты или Perplexity не нашёл новое)'
+        : '⚠ Новых источников нет (все уже были в теме или LLM вернул дубликаты)';
+      msg.style.color='var(--orange)';
+    } else {
+      toast(`Добавлено ${added} источников (всего: ${total})`,'ok');
+      msg.textContent=`✅ +${added} новых источников (итого: ${total})`;
+      msg.style.color='var(--green)';
+    }
+    if(fresh.length){
+      const prev=document.getElementById('ap-sources-preview');
+      const byType={};fresh.forEach(s=>{byType[s.type]=(byType[s.type]||0)+1;});
+      let html=`<b>Новые:</b> `+Object.entries(byType).map(([t,c])=>`${t}: ${c}`).join(' | ')+'<br><br>';
+      fresh.slice(0,10).forEach(s=>{
+        html+=`<span style="display:block;font-size:11px;color:var(--text2);margin-bottom:2px">[${s.type}] ${s.query||s.url||'?'}</span>`;
+      });
+      if(fresh.length>10)html+=`<span style="font-size:11px;color:var(--text3)">…ещё ${fresh.length-10}</span>`;
+      prev.innerHTML=html;document.getElementById('ap-preview').style.display='block';
+    }
+    await loadTopics();
+  }catch(e){msg.textContent='❌ '+e.message;msg.style.color='var(--red)';}
+  finally{
+    btn.disabled=false; btnPx.disabled=false;
+    btn.textContent='➕ LLM'; btnPx.textContent='🔍 Perplexity';
+  }
+}
+
+// ─── Collect ──────────────────────────────────────────────────────────────────
+async function startCollect() {
+  const sources = getSelectedSources();
+  if (!sources.length) {
+    toast('Выберите хотя бы один источник', 'warn');
+    updateSourceSummary();
+    return;
+  }
+  const topics=[...document.querySelectorAll('#topic-checkboxes input:checked')].map(i=>i.value);
+  const wikiTitles=document.getElementById('extra-wiki').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const pubmedQ=document.getElementById('extra-pubmed').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const lang=document.getElementById('wiki-lang').value;
+  const maxPQ=parseInt(document.getElementById('max-pq').value)||5;
+  const coreLimit=parseInt(document.getElementById('core-limit')?.value)||50;
+  const toc_model=document.getElementById('collect-toc-model')?.value||null;
+  const triple_model=document.getElementById('collect-triple-model')?.value||null;
+  const mainQuery=document.getElementById('collect-main-query')?.value.trim()||'';
+  const body={sources,topics,wiki_titles:wikiTitles,pubmed_queries:pubmedQ,lang,max_per_query:maxPQ,
+              core_limit:coreLimit,
+              toc_model:toc_model||null, triple_model:triple_model||null,
+              main_query: mainQuery||undefined};
+  const btn=document.getElementById('btn-collect');
+  const btnStop=document.getElementById('btn-collect-stop');
+  btn.disabled=true;btn.textContent='⏳ Сбор...';
+  if(btnStop){btnStop.style.display='inline-flex';}
+  const log=document.getElementById('collect-log');
+  log.textContent='';
+  if(_collectES)_collectES.close();
+  _collectES=new EventSource(API+'/api/collect/stream');
+  _collectES.onmessage=e=>{
+    const ev=JSON.parse(e.data);if(ev.ping)return;
+    const line=`[${ev.ts}] ${ev.msg}\n`;log.textContent+=line;log.scrollTop=log.scrollHeight;
+    if(ev.done||ev.error){
+      _collectES.close();btn.disabled=false;btn.textContent='▶ Запустить сбор';
+      if(btnStop){btnStop.style.display='none';}
+      loadStatus();if(ev.done)toast('Сбор завершён','ok');
+    }
+  };
+  const d=await fetch(API+'/api/collect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json());
+  if(d.error){log.textContent+='❌ '+d.error+'\n';btn.disabled=false;btn.textContent='▶ Запустить сбор';if(_collectES)_collectES.close();}
+}
+
+async function stopCollect() {
+  const d = await fetch(API+'/api/collect/stop', {method:'POST'}).then(r=>r.json());
+  if (d.status === 'stopping') {
+    toast('Останавливаю сбор...', 'warn');
+    const btnStop = document.getElementById('btn-collect-stop');
+    if (btnStop) { btnStop.disabled=true; btnStop.textContent='⏳ Останавливаю...'; }
+  }
+}
+
+// ─── Query ────────────────────────────────────────────────────────────────────
+async function startQuery() {
+  const query=document.getElementById('q-query').value.trim();
+  if(!query)return;
+  const model=document.getElementById('q-model').value;
+  const topics=getSelectedQueryTopics();
+  const search_mode=document.getElementById('q-search-mode').value||'hybrid';
+  const save=document.getElementById('q-save').checked;
+  const obsidian=document.getElementById('q-save-obsidian')?.checked;
+  const fmt=document.getElementById('q-fmt').value||'detailed';
+  const n_results=parseInt(document.getElementById('q-n-results')?.value||'16');
+  const max_tokens=parseInt(document.getElementById('q-max-tokens')?.value||'8192');
+  const btn=document.getElementById('btn-query');
+  btn.disabled=true;btn.textContent='⏳ Думаю...';
+  const log=document.getElementById('query-log');
+  log.textContent='';
+  _lastSavedPath = null;
+  document.getElementById('result-card').style.display='none';
+  document.getElementById('result-box').innerHTML='';
+  document.getElementById('btn-copy').style.display='none';
+  const dlBtn0 = document.getElementById('btn-download');
+  if (dlBtn0) { dlBtn0.style.display = 'none'; dlBtn0.textContent = '⬇️ Скачать'; dlBtn0.title = ''; }
+  const fnEl0 = document.getElementById('result-filename');
+  if (fnEl0) { fnEl0.textContent = ''; fnEl0.style.color = ''; }
+  if(_queryES)_queryES.close();
+  _queryES=new EventSource(API+'/api/query/stream');
+  _queryES.onmessage=async e=>{
+    const ev=JSON.parse(e.data);if(ev.ping)return;
+    if(ev.msg){log.textContent+=`[${ev.ts}] ${ev.msg}\n`;log.scrollTop=log.scrollHeight;}
+    if(ev.result){
+      const box=document.getElementById('result-box');
+      box.innerHTML=typeof marked!=='undefined'?marked.parse(ev.result):ev.result.replace(/\n/g,'<br>');
+      document.getElementById('result-card').style.display='flex';
+      document.getElementById('btn-copy').style.display='inline-flex';
+    }
+    if(ev.done||ev.error){
+      _queryES.close();btn.disabled=false;btn.textContent='▶ Выполнить';
+      if(ev.done){
+        try {
+          const r=await fetch(API+'/api/query/result').then(x=>x.json());
+          const text=r.result||r.answer||'';
+          if(text && !document.getElementById('result-box').innerHTML.trim()){
+            const box=document.getElementById('result-box');
+            box.innerHTML=typeof marked!=='undefined'?marked.parse(text):text.replace(/\n/g,'<br>');
+            document.getElementById('result-card').style.display='flex';
+            document.getElementById('btn-copy').style.display='inline-flex';
+          }
+          if(!ev.sources && (r.sources||r.citations||[]).length){
+            renderSourcesTable(r.sources||r.citations);
+          }
+          applyQuerySavedPaths({
+            ...ev,
+            saved_path: r.saved_path || ev.saved_path,
+            saved_name: r.saved_name || ev.saved_name,
+            obsidian_path: r.obsidian_path || ev.obsidian_path,
+          });
+        } catch(err) {
+          console.warn('query result poll:', err);
+          applyQuerySavedPaths(ev);
+        }
+        toast('Готово','ok');
+        // Показываем таблицу источников
+        if(ev.sources && ev.sources.length){
+          renderSourcesTable(ev.sources);
+        }
+      }
+    }
+  };
+  // Скрываем таблицу источников при новом запросе
+  document.getElementById('sources-card').style.display='none';
+  const d=await fetch(API+'/api/query',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({query,model,topics,search_mode,save,obsidian,fmt,n_results,max_tokens})}).then(r=>r.json());
+  if(d.error){log.textContent+='❌ '+d.error+'\n';btn.disabled=false;btn.textContent='▶ Выполнить';if(_queryES)_queryES.close();}
+}
+
+function copyResult(){
+  const html=document.getElementById('result-box').innerText;
+  navigator.clipboard.writeText(html).then(()=>toast('Скопировано','ok'));
+}
+
+function toggleSources(){
+  const body=document.getElementById('sources-body');
+  body.style.display=body.style.display==='none'?'':'none';
+}
+
+function renderSourcesTable(sources){
+  const card=document.getElementById('sources-card');
+  const tbody=document.getElementById('sources-tbody');
+  const countEl=document.getElementById('sources-count');
+  tbody.innerHTML='';
+  countEl.textContent=`(${sources.length} источников)`;
+  const SRC_ICONS={'pubmed':'🔬','wikipedia':'📖','arxiv':'📄','biorxiv':'🧬',
+    'openalex':'🌐','semantic_scholar':'🎓','europe_pmc':'🏥','doaj':'📋',
+    'habr':'💻','github':'🐙','huggingface':'🤗','web':'🌍','youtube':'📺'};
+  sources.forEach(s=>{
+    const tr=document.createElement('tr');
+    tr.style.cssText='border-bottom:1px solid var(--border);vertical-align:top';
+    const icon=SRC_ICONS[s.source]||'📄';
+    const extLink=s.url
+      ?`<a href="${s.url}" target="_blank" style="color:var(--accent);text-decoration:none" title="${s.url}">открыть ↗</a>`
+      :'—';
+    // Кнопка для получения текста статьи из базы
+    const titleEnc=encodeURIComponent(s.title);
+    const dbLink=`<button class="btn btn-sm btn-ghost" style="font-size:10px;padding:2px 6px"
+      onclick="fetchArticleText('${s.title.replace(/'/g,"\\'")}')">текст</button>`;
+    tr.innerHTML=`
+      <td style="padding:5px 8px;color:var(--text2);font-weight:600">[${s.num}]</td>
+      <td style="padding:5px 8px;line-height:1.4">${s.title}</td>
+      <td style="padding:5px 8px">${icon} ${s.source}</td>
+      <td style="padding:5px 8px;color:var(--text2)">${s.year||'—'}</td>
+      <td style="padding:5px 8px;color:var(--text2);font-size:11px">${s.journal||'—'}</td>
+      <td style="padding:5px 8px">${extLink}</td>
+      <td style="padding:5px 8px">${dbLink}</td>`;
+    tbody.appendChild(tr);
+  });
+  card.style.display='flex';
+}
+
+async function fetchArticleText(title){
+  const url=API+'/api/query/article?title='+encodeURIComponent(title)+'&fmt=text';
+  const d=await fetch(url).then(r=>r.json()).catch(e=>({error:String(e)}));
+  if(d.error){toast(d.error,'error');return;}
+  const arts=d.articles||[];
+  if(!arts.length){toast('Статья не найдена в базе','warn');return;}
+  const a=arts[0];
+  // Открываем в новом окне как plain text
+  const w=window.open('','_blank');
+  w.document.write(`<html><head><meta charset="utf-8"><title>${a.title}</title>
+    <style>body{font-family:system-ui;max-width:900px;margin:40px auto;padding:0 20px;line-height:1.7;color:#222}
+    h2{font-size:18px;margin-bottom:4px}p.meta{color:#666;font-size:13px;margin-bottom:24px}
+    pre{white-space:pre-wrap;word-wrap:break-word;font-family:inherit}</style></head>
+    <body><h2>${a.title}</h2>
+    <p class="meta">${a.source} ${a.year?'• '+a.year:''} ${a.journal?'• '+a.journal:''} ${a.url?`• <a href="${a.url}" target="_blank">оригинал ↗</a>`:''}</p>
+    <pre>${a.text.replace(/</g,'&lt;')}</pre></body></html>`);
+  w.document.close();
+}
+
+// ─── YouTube collect ─────────────────────────────────────────────────────────
+function _isYoutubeUrl(url) {
+  return /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)/i.test(url || '');
+}
+
+function _bindYoutubeStream(logEl, onDone) {
+  const es = new EventSource(API + '/api/youtube/stream');
+  es.onmessage = e => {
+    const ev = JSON.parse(e.data);
+    if (ev.ping) return;
+    if (logEl) {
+      logEl.textContent += `[${ev.ts}] ${ev.msg}\n`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    if (ev.done || ev.error) {
+      es.close();
+      if (onDone) onDone(ev);
+    }
+  };
+  return es;
+}
+
+async function startYoutubeCollect() {
+  const topics = [...document.querySelectorAll('#yt-collect-topic-checkboxes input:checked')].map(i => i.value);
+  const maxVideos = parseInt(document.getElementById('yt-max-videos').value) || 5;
+  const btn     = document.getElementById('btn-yt-collect');
+  const btnStop = document.getElementById('btn-yt-collect-stop');
+  const log     = document.getElementById('yt-collect-log');
+  btn.disabled = true; btn.textContent = '⏳ Сбор...';
+  if (btnStop) btnStop.style.display = 'inline-flex';
+  log.textContent = '';
+  if (_ytCollectES) _ytCollectES.close();
+  if (_ytUrlES) { _ytUrlES.close(); _ytUrlES = null; }
+  _ytCollectES = _bindYoutubeStream(log, ev => {
+    _ytCollectES = null;
+    btn.disabled = false; btn.textContent = '▶ Запустить сбор';
+    if (btnStop) btnStop.style.display = 'none';
+    if (ev.done) toast('YouTube сбор завершён', 'ok');
+  });
+  const d = await fetch(API + '/api/youtube/collect', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({topics, max_videos: maxVideos})
+  }).then(r => r.json());
+  if (d.error || d.reason) {
+    log.textContent += '❌ ' + (d.error || d.reason) + '\n';
+    btn.disabled = false; btn.textContent = '▶ Запустить сбор';
+    if (btnStop) btnStop.style.display = 'none';
+    if (_ytCollectES) { _ytCollectES.close(); _ytCollectES = null; }
+  }
+}
+
+async function startYoutubeUrlCollect() {
+  const url = document.getElementById('yt-url').value.trim();
+  const topic = document.getElementById('yt-url-topic').value;
+  const lang = document.getElementById('yt-url-lang').value || 'ru';
+  const msg = document.getElementById('yt-url-msg');
+  const btn = document.getElementById('btn-yt-url');
+  const btnStop = document.getElementById('btn-yt-url-stop');
+  const log = document.getElementById('yt-url-log');
+  msg.textContent = '';
+  if (!url) { msg.textContent = '⚠ Вставьте URL видео'; msg.style.color = 'var(--orange)'; return; }
+  if (!_isYoutubeUrl(url)) { msg.textContent = '⚠ Некорректный YouTube URL'; msg.style.color = 'var(--orange)'; return; }
+  btn.disabled = true; btn.textContent = '⏳ Транскрибирую...';
+  if (btnStop) btnStop.style.display = 'inline-flex';
+  log.textContent = '';
+  if (_ytUrlES) _ytUrlES.close();
+  if (_ytCollectES) { _ytCollectES.close(); _ytCollectES = null; }
+  _ytUrlES = _bindYoutubeStream(log, ev => {
+    _ytUrlES = null;
+    btn.disabled = false; btn.textContent = '▶ Загрузить в RAG';
+    if (btnStop) { btnStop.style.display = 'none'; btnStop.disabled = false; btnStop.textContent = '⛔ Стоп'; }
+    if (ev.done) {
+      toast('Видео загружено в RAG', 'ok');
+      msg.textContent = '✅ Готово';
+      msg.style.color = 'var(--green)';
+    }
+    if (ev.error) {
+      msg.textContent = '❌ Ошибка — см. лог';
+      msg.style.color = 'var(--red)';
+    }
+  });
+  const body = {youtube_urls: [url], max_videos: 1, lang};
+  if (topic) body.topic = topic;
+  const d = await fetch(API + '/api/youtube/collect', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)
+  }).then(r => r.json());
+  if (d.error || d.reason) {
+    log.textContent += '❌ ' + (d.error || d.reason) + '\n';
+    btn.disabled = false; btn.textContent = '▶ Загрузить в RAG';
+    if (btnStop) btnStop.style.display = 'none';
+    if (_ytUrlES) { _ytUrlES.close(); _ytUrlES = null; }
+    msg.textContent = '❌ ' + (d.error || d.reason);
+    msg.style.color = 'var(--red)';
+  }
+}
+
+async function stopYoutubeCollect() {
+  const d = await fetch(API + '/api/youtube/stop', {method: 'POST'}).then(r => r.json());
+  if (d.status === 'stopping') {
+    toast('Останавливаю YouTube…', 'warn');
+    ['btn-yt-collect-stop', 'btn-yt-url-stop'].forEach(id => {
+      const btnStop = document.getElementById(id);
+      if (btnStop && btnStop.style.display !== 'none') {
+        btnStop.disabled = true;
+        btnStop.textContent = '⏳ Останавливаю...';
+      }
+    });
+  }
+}
+
+let _pubmedCsvES = null;
+
+function fillPubmedCsvTopics(topics) {
+  const sel = document.getElementById('pubmed-csv-topic');
+  if (!sel) return;
+  while (sel.options.length > 1) sel.remove(1);
+  Object.entries(topics || {}).forEach(([k, v]) => {
+    const o = document.createElement('option');
+    o.value = k;
+    o.textContent = `${v.emoji||''} ${v.name_ru||k}`.trim();
+    sel.appendChild(o);
+  });
+}
+
+async function previewPubmedCsv() {
+  const path = document.getElementById('pubmed-csv-path')?.value.trim();
+  const box = document.getElementById('pubmed-csv-preview');
+  const msg = document.getElementById('pubmed-csv-msg');
+  if (!path) {
+    if (msg) { msg.textContent = '⚠ Укажите путь к CSV'; msg.style.color = 'var(--orange)'; }
+    return;
+  }
+  if (msg) msg.textContent = '⏳ Читаю CSV…';
+  try {
+    const d = await fetch(API + '/api/ingest/pubmed-csv/preview', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({file_path: path}),
+    }).then(r => r.json());
+    if (!d.ok) {
+      if (msg) { msg.textContent = '❌ ' + (d.summary || d.errors?.[0] || 'ошибка'); msg.style.color = 'var(--red)'; }
+      if (box) box.style.display = 'none';
+      return;
+    }
+    if (msg) { msg.textContent = `✅ ${d.total} статей, PMCID: ${d.with_pmcid}`; msg.style.color = 'var(--green)'; }
+    if (box) {
+      box.style.display = 'block';
+      const rows = (d.sample || []).map(r =>
+        `<tr><td>${r.pmid}</td><td>${String(r.title||'').replace(/</g,'&lt;')}</td><td>${r.year||'—'}</td><td>${String(r.journal||'—').replace(/</g,'&lt;')}</td><td>${r.pmcid||'—'}</td></tr>`
+      ).join('');
+      box.innerHTML = `
+        <div style="font-weight:600;margin-bottom:8px">В файле: <span style="color:var(--accent)">${d.total}</span> статей
+          · с PMCID: ${d.with_pmcid}</div>
+        <table class="data-table" style="font-size:11px"><thead><tr>
+          <th>PMID</th><th>Title</th><th>Year</th><th>Journal</th><th>PMCID</th>
+        </tr></thead><tbody>${rows}</tbody></table>
+        ${d.total > 8 ? `<div style="margin-top:6px;color:var(--text3)">Показаны первые 8 из ${d.total}</div>` : ''}`;
+    }
+  } catch (e) {
+    if (msg) { msg.textContent = '❌ ' + e.message; msg.style.color = 'var(--red)'; }
+  }
+}
+
+async function startPubmedCsv() {
+  const path = document.getElementById('pubmed-csv-path')?.value.trim();
+  const topic = document.getElementById('pubmed-csv-topic')?.value;
+  const pmc = document.getElementById('pubmed-csv-pmc')?.checked !== false;
+  const msg = document.getElementById('pubmed-csv-msg');
+  const log = document.getElementById('pubmed-csv-log');
+  const btn = document.getElementById('btn-pubmed-csv');
+  const btnStop = document.getElementById('btn-pubmed-csv-stop');
+  if (!path) {
+    if (msg) { msg.textContent = '⚠ Укажите путь к CSV'; msg.style.color = 'var(--orange)'; }
+    return;
+  }
+  if (!topic) {
+    if (msg) { msg.textContent = '⚠ Выберите тему'; msg.style.color = 'var(--orange)'; }
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = '⏳ Импорт…';
+  if (btnStop) btnStop.style.display = '';
+  if (log) log.textContent = '';
+  if (msg) msg.textContent = '';
+  if (_pubmedCsvES) _pubmedCsvES.close();
+  _pubmedCsvES = new EventSource(API + '/api/ingest/pubmed-csv/stream');
+  _pubmedCsvES.onmessage = e => {
+    const ev = JSON.parse(e.data);
+    if (ev.ping) return;
+    if (log) {
+      log.textContent += `[${ev.ts}] ${ev.msg}\n`;
+      log.scrollTop = log.scrollHeight;
+    }
+    if (ev.done || ev.error) {
+      _pubmedCsvES.close();
+      btn.disabled = false;
+      btn.textContent = '▶ Загрузить в RAG';
+      if (btnStop) btnStop.style.display = 'none';
+      loadStatus();
+      if (ev.done) toast('PubMed CSV импорт завершён', 'ok');
+    }
+  };
+  const d = await fetch(API + '/api/ingest/pubmed-csv', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({file_path: path, topic, fetch_pmc_fulltext: pmc}),
+  }).then(r => r.json());
+  if (!d.ok) {
+    if (log) log.textContent += '❌ ' + (d.reason || d.error || 'не удалось запустить') + '\n';
+    btn.disabled = false;
+    btn.textContent = '▶ Загрузить в RAG';
+    if (btnStop) btnStop.style.display = 'none';
+    if (_pubmedCsvES) _pubmedCsvES.close();
+  }
+}
+
+async function stopPubmedCsv() {
+  await fetch(API + '/api/ingest/pubmed-csv/stop', {method: 'POST'});
+  toast('Остановка PubMed CSV…', 'warn');
+}
+
+let _webCsvES = null;
+
+function fillWebCsvTopics(topics) {
+  const sel = document.getElementById('web-csv-topic');
+  if (!sel) return;
+  while (sel.options.length > 1) sel.remove(1);
+  Object.entries(topics || {}).forEach(([k, v]) => {
+    const o = document.createElement('option');
+    o.value = k;
+    o.textContent = `${v.emoji||''} ${v.name_ru||k}`.trim();
+    sel.appendChild(o);
+  });
+  const urban = 'ии_в_управлении_городским_хозяйством';
+  if (topics && topics[urban]) sel.value = urban;
+}
+
+async function previewWebCsv() {
+  const path = document.getElementById('web-csv-path')?.value.trim();
+  const box = document.getElementById('web-csv-preview');
+  const msg = document.getElementById('web-csv-msg');
+  if (!path) {
+    if (msg) { msg.textContent = '⚠ Укажите путь к CSV'; msg.style.color = 'var(--orange)'; }
+    return;
+  }
+  if (msg) msg.textContent = '⏳ Читаю CSV…';
+  try {
+    const d = await fetch(API + '/api/ingest/web-csv/preview', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({file_path: path}),
+    }).then(r => r.json());
+    if (!d.ok) {
+      if (msg) { msg.textContent = '❌ ' + (d.summary || d.errors?.[0] || 'ошибка'); msg.style.color = 'var(--red)'; }
+      if (box) box.style.display = 'none';
+      return;
+    }
+    if (msg) { msg.textContent = `✅ ${d.total} URL`; msg.style.color = 'var(--green)'; }
+    if (box) {
+      box.style.display = 'block';
+      const rows = (d.sample || []).map(r =>
+        `<tr><td>${String(r.title||'').replace(/</g,'&lt;').slice(0,60)}</td><td style="word-break:break-all">${String(r.url||'').replace(/</g,'&lt;')}</td><td>${r.year||'—'}</td></tr>`
+      ).join('');
+      box.innerHTML = `
+        <div style="font-weight:600;margin-bottom:8px">В файле: <span style="color:var(--accent)">${d.total}</span> ссылок</div>
+        <table class="data-table" style="font-size:11px"><thead><tr><th>Title</th><th>URL</th><th>Year</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+  } catch (e) {
+    if (msg) { msg.textContent = '❌ ' + e.message; msg.style.color = 'var(--red)'; }
+  }
+}
+
+async function startWebCsv() {
+  const path = document.getElementById('web-csv-path')?.value.trim();
+  const topic = document.getElementById('web-csv-topic')?.value;
+  const extract_toc = document.getElementById('web-csv-toc')?.checked === true;
+  const msg = document.getElementById('web-csv-msg');
+  const log = document.getElementById('web-csv-log');
+  const btn = document.getElementById('btn-web-csv');
+  const btnStop = document.getElementById('btn-web-csv-stop');
+  if (!path || !topic) {
+    if (msg) { msg.textContent = !path ? '⚠ Укажите путь к CSV' : '⚠ Выберите тему'; msg.style.color = 'var(--orange)'; }
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = '⏳ Импорт…';
+  if (btnStop) btnStop.style.display = '';
+  if (log) log.textContent = '';
+  if (_webCsvES) _webCsvES.close();
+  _webCsvES = new EventSource(API + '/api/ingest/web-csv/stream');
+  _webCsvES.onmessage = e => {
+    const ev = JSON.parse(e.data);
+    if (ev.ping) return;
+    if (log) { log.textContent += `[${ev.ts}] ${ev.msg}\n`; log.scrollTop = log.scrollHeight; }
+    if (ev.done || ev.error) {
+      _webCsvES.close();
+      btn.disabled = false;
+      btn.textContent = '▶ Загрузить в RAG';
+      if (btnStop) btnStop.style.display = 'none';
+      loadStatus();
+      if (ev.done) toast('Web CSV импорт завершён', 'ok');
+    }
+  };
+  const d = await fetch(API + '/api/ingest/web-csv', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({file_path: path, topic, extract_toc}),
+  }).then(r => r.json());
+  if (!d.ok) {
+    if (log) log.textContent += '❌ ' + (d.reason || d.error || 'не удалось запустить') + '\n';
+    btn.disabled = false;
+    btn.textContent = '▶ Загрузить в RAG';
+    if (btnStop) btnStop.style.display = 'none';
+    if (_webCsvES) _webCsvES.close();
+  }
+}
+
+async function stopWebCsv() {
+  await fetch(API + '/api/ingest/web-csv/stop', {method: 'POST'});
+  toast('Остановка Web CSV…', 'warn');
+}
+
+// ─── YouTube tab helpers ──────────────────────────────────────────────────────
+async function loadYoutubeTab() {
+  try {
+    const cfg = await fetch(API + '/api/transcribe/config').then(r => r.json());
+    const folder = cfg.folder || '';
+    const el = document.getElementById('yt-folder');
+    const display = document.getElementById('yt-folder-display');
+    if (el) el.value = folder;
+    if (display) {
+      display.textContent = folder || '—';
+      display.style.color = cfg.exists ? 'var(--text2)' : 'var(--orange)';
+      if (!cfg.exists && folder) {
+        display.textContent += ' (папка пока пуста — сначала запустите сбор YouTube)';
+      }
+    }
+  } catch (e) {
+    console.warn('loadYoutubeTab:', e);
+  }
+}
+
+// ─── YouTube ──────────────────────────────────────────────────────────────────
+async function startTranscribe(){
+  const folder=document.getElementById('yt-folder').value.trim();
+  const topic=document.getElementById('yt-topic').value;
+  const lang=document.getElementById('yt-lang').value;
+  const msg=document.getElementById('yt-msg');
+  if(!topic){msg.textContent='⚠ Выберите тему';msg.style.color='var(--orange)';return;}
+  const btn=document.getElementById('btn-yt');
+  btn.disabled=true;btn.textContent='⏳ Загружаю...';
+  const log=document.getElementById('yt-log');log.textContent='';msg.textContent='';
+  if(_ytES)_ytES.close();
+  _ytES=new EventSource(API+'/api/transcribe/stream');
+  _ytES.onmessage=e=>{
+    const ev=JSON.parse(e.data);if(ev.ping)return;
+    log.textContent+=`[${ev.ts}] ${ev.msg}\n`;log.scrollTop=log.scrollHeight;
+    if(ev.done||ev.error){_ytES.close();btn.disabled=false;btn.textContent='▶ Загрузить в базу';
+      loadStatus();if(ev.done)toast('Загрузка завершена','ok');}
+  };
+  const d=await fetch(API+'/api/transcribe',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({folder: folder || undefined, topic, lang})}).then(r=>r.json());
+  if(d.error){log.textContent+='❌ '+d.error+'\n';btn.disabled=false;btn.textContent='▶ Загрузить в базу';if(_ytES)_ytES.close();}
+}
+
+// ─── Telegram ─────────────────────────────────────────────────────────────────
+function updateTgDot(status){
+  const dot=document.getElementById('tg-dot');
+  const txt=document.getElementById('tg-status-text');
+  if(!dot)return;
+  dot.className='tg-dot'+(status==='running'?' running':'');
+  if(txt)txt.textContent=status==='running'?'Работает':'Остановлен';
+}
+async function tgStart(){
+  const msg=document.getElementById('tg-msg');
+  msg.textContent='⏳ Запускаю...';msg.style.color='var(--text2)';
+  const d=await fetch(API+'/api/telegram/start',{method:'POST'}).then(r=>r.json());
+  if(d.error){msg.textContent='❌ '+d.error;msg.style.color='var(--red)';}
+  else{toast('Бот запущен','ok');msg.textContent=`✅ PID ${d.pid}`;msg.style.color='var(--green)';updateTgDot('running');}
+}
+async function tgStop(){
+  const msg=document.getElementById('tg-msg');
+  const d=await fetch(API+'/api/telegram/stop',{method:'POST'}).then(r=>r.json());
+  if(d.error){msg.textContent='❌ '+d.error;msg.style.color='var(--red)';}
+  else{msg.textContent='■ Остановлен';msg.style.color='var(--text2)';updateTgDot('stopped');}
+}
+
+// ─── Download result ──────────────────────────────────────────────────────────
+function downloadResult() {
+  if (!_lastSavedPath) { toast('Нет сохранённого файла', 'warn'); return; }
+  if (_savedPathIsLocalDownloads(_lastSavedPath)) {
+    const name = _lastSavedPath.split('/').pop();
+    toast('Сохранено в Загрузки: ' + name, 'ok', 5000);
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = API + '/api/download?path=' + encodeURIComponent(_lastSavedPath);
+  a.download = _lastSavedPath.split('/').pop();
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+// ─── Failures ─────────────────────────────────────────────────────────────────
+async function loadFailures() {
+  const tbody = document.getElementById('failures-tbody');
+  const summary = document.getElementById('failures-summary');
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text3);text-align:center">Загрузка...</td></tr>';
+  try {
+    const data = await fetch(API + '/api/collect/failures').then(r => r.json());
+    const rows = data.failures || [];
+    if (summary) {
+      const byType = {};
+      rows.forEach(r => { byType[r.source_type] = (byType[r.source_type]||0)+1; });
+      const parts = Object.entries(byType).map(([k,v])=>`${k}: ${v}`).join(' · ');
+      summary.textContent = `Всего неудач: ${rows.length}${parts ? '  (' + parts + ')' : ''}`;
+    }
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="7" style="color:var(--text3);text-align:center">Неудач нет 🎉</td></tr>';
+      return;
+    }
+    tbody.innerHTML = '';
+    // Показываем в обратном порядке (свежие сверху)
+    [...rows].reverse().forEach(r => {
+      const tr = document.createElement('tr');
+      const statusCell = r.http_status ? `<span style="color:${r.http_status>=400?'var(--red)':'var(--text2)'}">${r.http_status}</span>` : '—';
+      const urlShort = (r.url||'').length > 60 ? r.url.slice(0,57)+'…' : (r.url||'—');
+      tr.innerHTML = `
+        <td style="white-space:nowrap;font-size:11px">${r.ts||''}</td>
+        <td style="font-size:11px">${r.topic||'—'}</td>
+        <td><span style="background:var(--bg3);padding:2px 6px;border-radius:4px;font-size:11px">${r.source_type||'—'}</span></td>
+        <td style="font-size:11px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.url||''}">${urlShort}</td>
+        <td style="font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.name||''}">${r.name||'—'}</td>
+        <td style="font-size:11px;color:var(--red);max-width:220px" title="${r.reason||''}">${(r.reason||'').slice(0,80)}</td>
+        <td style="text-align:center">${statusCell}</td>`;
+      tbody.appendChild(tr);
+    });
+  } catch(e) {
+    tbody.innerHTML = `<tr><td colspan="7" style="color:var(--red)">Ошибка: ${e.message}</td></tr>`;
+  }
+}
+
+async function clearFailures() {
+  if (!confirm('Очистить весь журнал неудач?')) return;
+  await fetch(API + '/api/collect/failures', {method:'DELETE'});
+  loadFailures();
+  toast('Журнал неудач очищен', 'ok');
+}
+
+// ─── GraphRAG ─────────────────────────────────────────────────────────────────
+async function loadGraphStats() {
+  try {
+    const d = await fetch(API + '/api/graph/stats').then(r => r.json());
+    document.getElementById('gs-nodes').textContent       = d.nodes       ?? '—';
+    document.getElementById('gs-edges').textContent       = d.edges       ?? '—';
+    document.getElementById('gs-communities').textContent = d.communities ?? '—';
+    document.getElementById('gs-hyperedges').textContent  = d.hyperedges  ?? '—';
+    // Обновляем шапку
+    document.getElementById('top-graph-nodes').textContent = d.nodes ?? '—';
+    document.getElementById('top-graph-edges').textContent = d.edges ?? '—';
+  } catch(e) { /* сервер может не поддерживать — молча пропускаем */ }
+}
+
+function populateGraphTopics() {
+  ['gr-topic','sg-topic'].forEach(id => {
+    const sel = document.getElementById(id);
+    if (!sel) return;
+    const isGr = id === 'gr-topic';
+    sel.innerHTML = isGr ? '<option value="">— Все темы —</option>' : '<option value="">— выберите —</option>';
+    Object.entries(TOPICS).forEach(([key, t]) => {
+      const o = document.createElement('option');
+      o.value = key;
+      o.textContent = `${t.emoji||''} ${t.name_ru||key}`;
+      sel.appendChild(o);
+    });
+  });
+}
+
+let _grES = null;
+async function startGraphBuild() {
+  const topic           = document.getElementById('gr-topic').value || null;
+  const mode            = document.getElementById('gr-mode').value;
+  const communities     = document.getElementById('gr-communities').checked;
+  const hypergraph      = document.getElementById('gr-hypergraph').checked;
+  const extractor_model = document.getElementById('gr-model').value || null;
+  const msg  = document.getElementById('gr-msg');
+  const log  = document.getElementById('gr-log');
+  const btn  = document.getElementById('btn-gr-build');
+  btn.disabled = true; btn.textContent = '⏳ Строю граф...';
+  msg.textContent = ''; log.textContent = '';
+
+  if (_grES) _grES.close();
+  _grES = new EventSource(API + '/api/graph/stream');
+  _grES.onmessage = e => {
+    const ev = JSON.parse(e.data); if (ev.ping) return;
+    log.textContent += `[${ev.ts}] ${ev.msg}\n`; log.scrollTop = log.scrollHeight;
+    if (ev.done || ev.error) {
+      _grES.close();
+      btn.disabled = false; btn.textContent = '▶ Запустить построение';
+      if (ev.done) { toast('Граф построен', 'ok'); loadGraphStats(); }
+      if (ev.error) { msg.textContent = '❌ ' + ev.error; msg.style.color = 'var(--red)'; }
+    }
+  };
+
+  const d = await fetch(API + '/api/graph/build', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({topic, mode, communities, hypergraph, extractor_model})
+  }).then(r => r.json());
+
+  if (d.error) {
+    log.textContent += '❌ ' + d.error + '\n';
+    btn.disabled = false; btn.textContent = '▶ Запустить построение';
+    if (_grES) _grES.close();
+  }
+}
+
+async function generateSchema() {
+  const topic        = document.getElementById('sg-topic').value;
+  const samples      = parseInt(document.getElementById('sg-samples').value) || 8;
+  const schema_model = document.getElementById('sg-model')?.value || null;
+  const msg          = document.getElementById('sg-msg');
+  const btn          = document.getElementById('btn-sg-gen');
+  if (!topic) { msg.textContent = '⚠ Выберите тему'; msg.style.color = 'var(--orange)'; return; }
+  btn.disabled = true; btn.textContent = '⏳ Анализирую...';
+  msg.textContent = 'AI изучает тексты темы...'; msg.style.color = 'var(--text2)';
+  document.getElementById('sg-result').style.display = 'none';
+  try {
+    const d = await fetch(API + '/api/graph/schema/generate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({topic, n_samples: samples, schema_model: schema_model||null})
+    }).then(r => r.json());
+    if (d.error) { msg.textContent = '❌ ' + d.error; msg.style.color = 'var(--red)'; return; }
+    const types = d.entity_types || [];
+    const descs = d.descriptions || {};
+    let preview = `Типов: ${types.length}\n\n`;
+    types.forEach(t => { preview += `• ${t}` + (descs[t] ? `  — ${descs[t]}` : '') + '\n'; });
+    document.getElementById('sg-preview').textContent = preview;
+    document.getElementById('sg-rationale').textContent = d.rationale ? '💡 ' + d.rationale : '';
+    document.getElementById('sg-result').style.display = 'block';
+    msg.textContent = `✅ Сохранено: data/graph/schemas/${topic}.json`; msg.style.color = 'var(--green)';
+    toast('Схема сгенерирована', 'ok');
+    loadSchemaList();
+  } catch(e) { msg.textContent = '❌ ' + e.message; msg.style.color = 'var(--red)'; }
+  finally { btn.disabled = false; btn.textContent = '✨ Сгенерировать схему'; }
+}
+
+async function loadSchemaList() {
+  const el = document.getElementById('sg-list');
+  if (!el) return;
+  try {
+    const d = await fetch(API + '/api/graph/schema/list').then(r => r.json());
+    const schemas = d.schemas || [];
+    if (!schemas.length) { el.textContent = 'Схем нет — сгенерируйте первую'; return; }
+    el.innerHTML = schemas.map(s =>
+      `<span style="display:inline-block;background:rgba(167,139,250,0.15);border:1px solid rgba(167,139,250,0.3);
+        border-radius:12px;padding:2px 10px;margin:2px;font-size:11px;color:var(--purple)">${s}</span>`
+    ).join('');
+  } catch(e) { el.textContent = 'Недоступно'; }
+}
+
+// ─── Monitor ──────────────────────────────────────────────────────────────────
+
+const ENTITY_COLORS = {
+  DISEASE:'#ef4444', DRUG:'#3b82f6', GENE:'#8b5cf6', PATHWAY:'#10b981',
+  SYMPTOM:'#f59e0b', TREATMENT:'#06b6d4', BIOMARKER:'#ec4899', CONCEPT:'#6366f1',
+  ORGANISM:'#84cc16', ANATOMY:'#f97316', STUDY:'#14b8a6', METRIC:'#a855f7',
+  OTHER:'#94a3b8',
+};
+
+function entityColor(type) { return ENTITY_COLORS[type] || '#94a3b8'; }
+
+async function loadMonitor() {
+  await Promise.all([loadMonitorKPI(), loadEntities(), loadMonitorTopics(), loadGraphData(), loadQueryHistory()]);
+}
+
+async function loadMonitorKPI() {
+  try {
+    const [st, gs, qh] = await Promise.all([
+      fetch(API+'/api/status').then(r=>r.json()),
+      fetch(API+'/api/graph/stats').then(r=>r.json()),
+      fetch(API+'/api/monitor/query-history?limit=1000').then(r=>r.json()),
+    ]);
+    document.getElementById('mon-chunks').textContent   = (st.db_chunks||0).toLocaleString();
+    document.getElementById('mon-entities').textContent = (gs.nodes||0).toLocaleString();
+    document.getElementById('mon-edges').textContent    = (gs.edges||0).toLocaleString();
+    document.getElementById('mon-queries').textContent  = (qh.history?.length||0).toLocaleString();
+  } catch(e) { console.warn('loadMonitorKPI:', e); }
+}
+
+async function loadEntities() {
+  const search = document.getElementById('mon-ent-search')?.value || '';
+  const type   = document.getElementById('mon-ent-type')?.value  || '';
+  try {
+    const d = await fetch(`${API}/api/monitor/entities?search=${encodeURIComponent(search)}&type=${encodeURIComponent(type)}&limit=200`).then(r=>r.json());
+    if (d.error) return;
+
+    // Заполняем фильтр типов (один раз)
+    const sel = document.getElementById('mon-ent-type');
+    if (sel && sel.options.length <= 1 && d.types?.length) {
+      d.types.forEach(([t,n]) => {
+        const o = document.createElement('option'); o.value=t;
+        o.textContent=`${t} (${n})`; sel.appendChild(o);
+      });
+    }
+
+    const tbody = document.getElementById('mon-ent-body');
+    if (!d.entities?.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="padding:16px;text-align:center;color:var(--text3)">Граф не построен или нет сущностей</td></tr>';
+      return;
+    }
+    tbody.innerHTML = d.entities.map(e => {
+      const col = entityColor(e.type);
+      const badge = `<span style="background:${col}20;color:${col};border-radius:4px;padding:2px 6px;font-size:10px;font-weight:600">${e.type}</span>`;
+      const topics = (e.topics||[]).slice(0,2).join(', ') || '—';
+      const community = e.community >= 0 ? `<span style="font-size:10px;color:var(--text3)"> #${e.community}</span>` : '';
+      return `<tr style="border-bottom:1px solid var(--bg3)" title="${e.description||''}">
+        <td style="padding:5px 8px;font-weight:500">${e.name}${community}</td>
+        <td style="padding:5px 8px">${badge}</td>
+        <td style="padding:5px 8px;text-align:right;color:var(--text2)">${e.degree}</td>
+        <td style="padding:5px 8px;text-align:right;color:var(--text2)">${e.chunk_count}</td>
+        <td style="padding:5px 8px;color:var(--text3);font-size:11px">${topics}</td>
+      </tr>`;
+    }).join('');
+    document.getElementById('mon-ent-total').textContent = `Показано ${d.entities.length} из ${d.total} сущностей`;
+  } catch(e) { console.warn('loadEntities:', e); }
+}
+
+async function loadMonitorTopics() {
+  try {
+    const st = await fetch(API+'/api/status').then(r=>r.json());
+    const topics = st.topics || {};
+    const total  = Object.values(topics).reduce((a,b)=>a+b,0) || 1;
+    const tbody  = document.getElementById('mon-topics-body');
+    const rows   = Object.entries(topics).sort((a,b)=>b[1]-a[1]);
+    if (!rows.length) { tbody.innerHTML = '<tr><td colspan="3" style="padding:16px;text-align:center;color:var(--text3)">Нет данных</td></tr>'; return; }
+    tbody.innerHTML = rows.map(([k,n])=>{
+      const pct = Math.round(n/total*100);
+      return `<tr style="border-bottom:1px solid var(--bg3)">
+        <td style="padding:5px 8px;font-weight:500">${k}</td>
+        <td style="padding:5px 8px;text-align:right">${n}</td>
+        <td style="padding:5px 8px;min-width:120px">
+          <div style="display:flex;align-items:center;gap:6px">
+            <div style="flex:1;height:4px;background:var(--bg4);border-radius:2px">
+              <div style="width:${pct}%;height:100%;background:var(--grad);border-radius:2px"></div>
+            </div>
+            <span style="color:var(--text3);font-size:11px;width:28px;text-align:right">${pct}%</span>
+          </div>
+        </td>
+      </tr>`;
+    }).join('');
+  } catch(e) { console.warn('loadMonitorTopics:', e); }
+}
+
+// ─── D3 Graph ─────────────────────────────────────────────────────────────────
+
+let _graphSimulation = null;
+let _graphData = {nodes:[], edges:[]};
+let _graphTypeFilter = '';
+
+async function loadGraphData() {
+  const maxNodes = document.getElementById('mon-graph-nodes')?.value || 80;
+  const sub = document.getElementById('mon-graph-sub');
+  if (sub) sub.textContent = 'Загрузка графа...';
+  try {
+    const d = await fetch(`${API}/api/monitor/graph-data?max_nodes=${maxNodes}`).then(r=>r.json());
+    if (d.error || !d.nodes?.length) {
+      if (sub) sub.textContent = 'Граф не построен';
+      document.getElementById('mon-graph-svg').innerHTML = '<text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#94a3b8" font-size="14">Граф не построен. Перейдите в GraphRAG → Построение графа знаний</text>';
+      return;
+    }
+    _graphData = d;
+    _graphTypeFilter = '';
+    document.getElementById('mon-graph-type-filter').value = '';
+
+    // Заполняем фильтр типов (один раз)
+    const tsel = document.getElementById('mon-graph-type-filter');
+    const types = [...new Set(d.nodes.map(n=>n.type))].sort();
+    if (tsel.options.length <= 1) {
+      types.forEach(t => { const o=document.createElement('option'); o.value=t; o.textContent=t; tsel.appendChild(o); });
+    }
+
+    if (sub) sub.textContent = `${d.stats.shown_nodes} узлов, ${d.stats.shown_edges} связей (всего: ${d.stats.total_nodes} узлов)`;
+    renderGraph(_graphData);
+  } catch(e) { console.warn('loadGraphData:', e); if (sub) sub.textContent = 'Ошибка загрузки'; }
+}
+
+function filterGraphByType() {
+  _graphTypeFilter = document.getElementById('mon-graph-type-filter')?.value || '';
+  const filtered = {
+    nodes: _graphTypeFilter ? _graphData.nodes.filter(n=>n.type===_graphTypeFilter) : _graphData.nodes,
+    edges: _graphData.edges,
+  };
+  const nodeIds = new Set(filtered.nodes.map(n=>n.id));
+  filtered.edges = filtered.edges.filter(e=>nodeIds.has(e.source.id||e.source) && nodeIds.has(e.target.id||e.target));
+  renderGraph(filtered);
+}
+
+function renderGraph(data) {
+  if (!window.d3) { console.warn('D3 не загружен'); return; }
+  const svg = d3.select('#mon-graph-svg');
+  svg.selectAll('*').remove();
+
+  const container = document.getElementById('mon-graph-container');
+  const W = container.clientWidth || 800;
+  const H = container.clientHeight || 520;
+
+  const zoom = d3.zoom().scaleExtent([0.2, 4])
+    .on('zoom', e => g.attr('transform', e.transform));
+  svg.call(zoom);
+
+  const g = svg.append('g');
+
+  // Масштаб размера узлов по degree
+  const maxDeg = d3.max(data.nodes, n=>n.degree) || 1;
+  const rScale = d3.scaleSqrt().domain([0, maxDeg]).range([4, 18]);
+
+  // Подготовка данных (copies for simulation)
+  const nodes = data.nodes.map(n=>({...n}));
+  const nodeMap = Object.fromEntries(nodes.map(n=>[n.id, n]));
+  const edges = data.edges
+    .map(e=>({...e, source: nodeMap[e.source]||e.source, target: nodeMap[e.target]||e.target}))
+    .filter(e=>e.source && e.target);
+
+  // Рёбра
+  const link = g.append('g').selectAll('line').data(edges).enter().append('line')
+    .attr('stroke', '#cbd5e1').attr('stroke-opacity', 0.5)
+    .attr('stroke-width', e => Math.max(0.5, e.weight * 2));
+
+  // Узлы
+  const node = g.append('g').selectAll('circle').data(nodes).enter().append('circle')
+    .attr('r', n=>rScale(n.degree))
+    .attr('fill', n=>entityColor(n.type))
+    .attr('stroke', '#fff').attr('stroke-width', 1.5)
+    .style('cursor', 'pointer')
+    .call(d3.drag()
+      .on('start', (ev,d) => { if(!ev.active) sim.alphaTarget(0.3).restart(); d.fx=d.x; d.fy=d.y; })
+      .on('drag',  (ev,d) => { d.fx=ev.x; d.fy=ev.y; })
+      .on('end',   (ev,d) => { if(!ev.active) sim.alphaTarget(0); d.fx=null; d.fy=null; })
+    );
+
+  // Лейблы (только у крупных узлов)
+  const label = g.append('g').selectAll('text').data(nodes.filter(n=>n.degree>=3)).enter().append('text')
+    .text(n=>n.label.length>18 ? n.label.slice(0,16)+'…' : n.label)
+    .attr('font-size', 10).attr('fill', 'var(--text2)')
+    .attr('dy', n=>-rScale(n.degree)-2).attr('text-anchor','middle')
+    .style('pointer-events','none').style('user-select','none');
+
+  // Тултип
+  const tip = document.getElementById('mon-graph-tooltip');
+  node.on('mouseover', (ev, d) => {
+    tip.style.display='block';
+    tip.innerHTML = `<strong>${d.label}</strong><br>
+      <span style="color:${entityColor(d.type)}">${d.type}</span> &nbsp;·&nbsp; Связей: ${d.degree}<br>
+      Чанков: ${d.chunk_count} &nbsp;·&nbsp; Сообщество: #${d.community}<br>
+      ${d.topics?.length ? 'Темы: '+d.topics.slice(0,3).join(', ') : ''}
+      ${d.description ? '<br><span style="color:var(--text3);font-size:11px">'+d.description+'</span>' : ''}`;
+  }).on('mousemove', ev => {
+    const rect = container.getBoundingClientRect();
+    let x = ev.clientX - rect.left + 12, y = ev.clientY - rect.top + 12;
+    if (x + 260 > rect.width)  x = ev.clientX - rect.left - 260;
+    if (y + 120 > rect.height) y = ev.clientY - rect.top - 120;
+    tip.style.left = x+'px'; tip.style.top = y+'px';
+  }).on('mouseout', () => { tip.style.display='none'; });
+
+  // Легенда
+  const types = [...new Set(nodes.map(n=>n.type))].slice(0,8);
+  const legend = document.getElementById('mon-graph-legend');
+  legend.innerHTML = types.map(t=>
+    `<span style="display:flex;align-items:center;gap:4px;font-size:11px;background:${entityColor(t)}20;border-radius:4px;padding:2px 6px">
+      <span style="width:8px;height:8px;border-radius:50%;background:${entityColor(t)};display:inline-block"></span>${t}
+    </span>`
+  ).join('');
+
+  // Симуляция
+  if (_graphSimulation) _graphSimulation.stop();
+  _graphSimulation = d3.forceSimulation(nodes)
+    .force('link',   d3.forceLink(edges).id(d=>d.id).distance(60).strength(0.4))
+    .force('charge', d3.forceManyBody().strength(-120))
+    .force('center', d3.forceCenter(W/2, H/2))
+    .force('collide', d3.forceCollide().radius(n=>rScale(n.degree)+4))
+    .on('tick', () => {
+      link.attr('x1',e=>e.source.x).attr('y1',e=>e.source.y)
+          .attr('x2',e=>e.target.x).attr('y2',e=>e.target.y);
+      node.attr('cx',d=>d.x).attr('cy',d=>d.y);
+      label.attr('x',d=>d.x).attr('y',d=>d.y);
+    });
+}
+
+// ─── Query History ────────────────────────────────────────────────────────────
+
+async function loadQueryHistory() {
+  try {
+    const d = await fetch(API+'/api/monitor/query-history?limit=50').then(r=>r.json());
+    const tbody = document.getElementById('mon-hist-body');
+    if (!d.history?.length) {
+      tbody.innerHTML = '<tr><td colspan="9" style="padding:20px;text-align:center;color:var(--text3)">Запросов ещё нет</td></tr>';
+      return;
+    }
+    const modeIcons = {vector:'📄', local:'🕸', global:'🌐', hypergraph:'🔗', hybrid:'⚡'};
+    const statusStyle = {
+      completed: 'color:var(--green)',
+      running:   'color:var(--accent)',
+      error:     'color:var(--red)',
+    };
+    tbody.innerHTML = d.history.map(h => {
+      const icon    = modeIcons[h.search_mode] || '?';
+      const sts     = statusStyle[h.status] || '';
+      const ents    = (h.entities_found||[]).slice(0,3).join(', ') || '—';
+      const stages  = (h.llm_stages||[]).map(s=>`<span title="${JSON.stringify(s)}" style="font-size:10px;background:var(--bg3);border-radius:3px;padding:1px 5px">${s.stage}: ${s.model}</span>`).join(' ');
+      return `<tr style="border-bottom:1px solid var(--bg3)">
+        <td style="padding:5px 10px;white-space:nowrap;color:var(--text3);font-size:11px">${h.ts}</td>
+        <td style="padding:5px 10px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${h.query}">${h.query}</td>
+        <td style="padding:5px 10px;white-space:nowrap">${icon} ${h.search_mode}</td>
+        <td style="padding:5px 10px;font-size:11px;white-space:nowrap">${h.model}</td>
+        <td style="padding:5px 10px;font-size:11px;color:var(--text3)">${h.topic}</td>
+        <td style="padding:5px 10px;text-align:right">${h.duration_s ?? '—'}</td>
+        <td style="padding:5px 10px;text-align:right">${h.chunks_used ?? '—'}</td>
+        <td style="padding:5px 10px;font-size:11px;color:var(--text3);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${(h.entities_found||[]).join(', ')}">${ents}</td>
+        <td style="padding:5px 10px;${sts}">${h.status}</td>
+      </tr>`;
+    }).join('');
+  } catch(e) { console.warn('loadQueryHistory:', e); }
+}
+
+// ─── PDF ingest ───────────────────────────────────────────────────────────────
+function onPdfFileSelected(input) {
+  const info = document.getElementById('pdf-file-info');
+  if (!input.files[0]) { info.textContent = ''; return; }
+  const f = input.files[0];
+  const mb = (f.size / 1024 / 1024).toFixed(1);
+  info.textContent = `${f.name} — ${mb} МБ`;
+  // Автозаполняем название из имени файла
+  const titleEl = document.getElementById('pdf-title');
+  if (!titleEl.value) {
+    titleEl.value = f.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ');
+  }
+}
+
+async function ingestPdf() {
+  const fileEl  = document.getElementById('pdf-file');
+  const btn     = document.getElementById('btn-pdf-ingest');
+  const status  = document.getElementById('pdf-status');
+  const resBox  = document.getElementById('pdf-result');
+
+  if (!fileEl.files[0]) { alert('Выберите PDF-файл'); return; }
+
+  const pdfFile = fileEl.files[0];
+  const title  = encodeURIComponent(document.getElementById('pdf-title').value.trim());
+  const topic  = encodeURIComponent(document.getElementById('pdf-topic').value);
+  const source = encodeURIComponent(document.getElementById('pdf-source').value);
+  const url    = encodeURIComponent(document.getElementById('pdf-url').value.trim());
+  const ocr     = document.getElementById('pdf-ocr').checked ? 'true' : 'false';
+  const triples = document.getElementById('pdf-triples') && document.getElementById('pdf-triples').checked ? 'true' : 'false';
+  const fname  = encodeURIComponent(pdfFile.name);
+
+  const params = `?title=${title}&topic=${topic}&source=${source}&url=${url}&ocr=${ocr}&filename=${fname}&extract_triples=${triples}`;
+
+  btn.disabled = true;
+  btn.textContent = '⏳ Обработка...';
+  status.textContent = 'Загружаю файл...';
+  resBox.style.display = 'none';
+
+  try {
+    const resp = await fetch(API + '/api/ingest/pdf' + params, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/pdf' },
+      body: pdfFile,
+    });
+    const rawText = await resp.text();
+    let d;
+    try { d = JSON.parse(rawText); }
+    catch(_) {
+      resBox.style.background = '#fee2e2';
+      resBox.innerHTML = `❌ <b>HTTP ${resp.status} — ошибка сервера:</b><br><pre style="font-size:10px;white-space:pre-wrap;max-height:300px;overflow:auto">${rawText.slice(0,3000)}</pre>`;
+      resBox.style.display = 'block';
+      status.textContent = '';
+      btn.disabled = false; btn.textContent = '📥 Загрузить в базу';
+      return;
+    }
+
+    if (d.error) {
+      resBox.style.background = '#fee2e2';
+      const step = d.step ? ` <span style="color:#888">[шаг: ${d.step}]</span>` : '';
+      const tb   = d.traceback ? `<pre style="font-size:10px;white-space:pre-wrap;max-height:250px;overflow:auto;margin-top:8px">${d.traceback}</pre>` : '';
+      resBox.innerHTML = `❌ <b>Ошибка${step}:</b> ${d.error}${tb}
+        <br><a href="/api/debug/last_error" target="_blank" style="font-size:11px">📋 все ошибки сервера</a>`;
+    } else if (d.skipped) {
+      resBox.style.background = 'var(--bg3)';
+      resBox.innerHTML = `⏩ <b>Пропущено</b> — документ уже есть в базе.<br>
+        <span style="color:var(--text3);font-size:11px;font-family:monospace">${d.doc_id}</span>`;
+      showRetagBox(d.doc_id);
+    } else {
+      resBox.style.background = '#f0fdf4';
+      resBox.innerHTML = `
+        ✅ <b>Загружено успешно!</b><br><br>
+        <table style="font-size:12px;border-collapse:collapse">
+          <tr><td style="padding:2px 12px 2px 0;color:var(--text2)">Название</td><td><b>${d.title}</b></td></tr>
+          <tr><td style="padding:2px 12px 2px 0;color:var(--text2)">Чанков добавлено</td><td><b>${d.chunks_added}</b></td></tr>
+          <tr><td style="padding:2px 12px 2px 0;color:var(--text2)">Страниц</td><td>${d.n_pages}</td></tr>
+          <tr><td style="padding:2px 12px 2px 0;color:var(--text2)">Таблиц извлечено</td><td>${d.n_tables}</td></tr>
+          <tr><td style="padding:2px 12px 2px 0;color:var(--text2)">OCR-страниц</td><td>${d.n_ocr_pages}</td></tr>
+          <tr><td style="padding:2px 12px 2px 0;color:var(--text2)">Текста</td><td>${(d.text_len/1000).toFixed(0)} тыс. символов</td></tr>
+          <tr><td style="padding:2px 12px 2px 0;color:var(--text2)">doc_id</td>
+              <td style="font-size:10px;font-family:monospace;color:var(--text3)">${d.doc_id}</td></tr>
+        </table>`;
+      if (d.chunks_added === 0) showRetagBox(d.doc_id);
+      else hideRetagBox();
+      toast('PDF загружен в базу', 'ok');
+      loadStatus();
+    }
+    resBox.style.display = 'block';
+    status.textContent = '';
+  } catch(e) {
+    resBox.style.background = '#fee2e2';
+    resBox.innerHTML = `❌ ${e}`;
+    resBox.style.display = 'block';
+    status.textContent = '';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '📥 Загрузить в базу';
+  }
+}
+
+async function ingestPdfImages() {
+  const fileEl  = document.getElementById('pdf-file');
+  const btn     = document.getElementById('btn-pdf-images');
+  const status  = document.getElementById('pdf-status');
+  const resBox  = document.getElementById('pdf-img-result');
+  const mode    = document.getElementById('pdf-img-mode').value;
+  const model   = document.getElementById('pdf-img-model').value;
+
+  if (!fileEl.files[0]) { alert('Сначала выберите PDF-файл'); return; }
+
+  const pdfFile = fileEl.files[0];
+  const topic   = encodeURIComponent(document.getElementById('pdf-topic').value);
+  const fname   = encodeURIComponent(pdfFile.name);
+  // doc_id строим так же как сервер: source_title → sha1, но проще передать filename
+  const params  = `?topic=${topic}&mode=${mode}&filename=${fname}&ollama_model=${encodeURIComponent(model)}`;
+
+  btn.disabled = true;
+  btn.textContent = '⏳ Извлекаю картинки...';
+  status.textContent = 'Читаю изображения из PDF...';
+  resBox.style.display = 'none';
+
+  try {
+    const resp = await fetch(API + '/api/ingest/pdf/images' + params, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/pdf' },
+      body: pdfFile,
+    });
+    const rawText = await resp.text();
+    let d;
+    try { d = JSON.parse(rawText); }
+    catch(_) {
+      resBox.style.background = '#fee2e2';
+      resBox.innerHTML = `❌ <b>HTTP ${resp.status}:</b><pre style="font-size:10px;white-space:pre-wrap;max-height:200px;overflow:auto">${rawText.slice(0,2000)}</pre>`;
+      resBox.style.display = 'block';
+      return;
+    }
+
+    if (d.error) {
+      resBox.style.background = '#fee2e2';
+      const tb = d.traceback ? `<pre style="font-size:10px;white-space:pre-wrap;max-height:200px;overflow:auto">${d.traceback}</pre>` : '';
+      resBox.innerHTML = `❌ <b>[${d.step||'?'}]</b> ${d.error}${tb}`;
+    } else {
+      resBox.style.background = '#f0fdf4';
+      resBox.innerHTML = `
+        🖼 <b>Картинки обработаны!</b><br><br>
+        <table style="font-size:12px;border-collapse:collapse">
+          <tr><td style="padding:2px 12px 2px 0;color:var(--text2)">Режим</td><td><b>${d.mode}</b></td></tr>
+          <tr><td style="padding:2px 12px 2px 0;color:var(--text2)">Изображений найдено</td><td><b>${d.images_found}</b></td></tr>
+          <tr><td style="padding:2px 12px 2px 0;color:var(--text2)">Чанков добавлено</td><td><b>${d.chunks_added}</b></td></tr>
+        </table>`;
+      toast('Картинки добавлены в базу', 'ok');
+      loadStatus();
+    }
+    resBox.style.display = 'block';
+  } catch(e) {
+    resBox.style.background = '#fee2e2';
+    resBox.innerHTML = `❌ ${e}`;
+    resBox.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🖼 Обработать картинки';
+    status.textContent = '';
+  }
+}
+
+// Заполняем топик-дропдаун PDF при загрузке тем
+function fillPdfTopics(topics) {
+  const sel = document.getElementById('pdf-topic');
+  if (!sel) return;
+  // Оставляем первый option "без привязки"
+  while (sel.options.length > 1) sel.remove(1);
+  Object.entries(topics).forEach(([k, v]) => {
+    const o = document.createElement('option');
+    o.value = k;
+    o.textContent = `${v.emoji||''} ${v.name_ru||k}`.trim();
+    sel.appendChild(o);
+  });
+}
+
+// ─── Перетегирование чанков ──────────────────────────────────────────────────
+let _retagDocId = null;
+
+function showRetagBox(docId) {
+  _retagDocId = docId;
+  const box  = document.getElementById('pdf-retag-box');
+  const info = document.getElementById('pdf-retag-info');
+  const topicSel  = document.getElementById('pdf-topic');
+  const topicVal  = topicSel?.value || '';
+  const topicText = topicSel?.options[topicSel?.selectedIndex]?.text || topicVal || '—';
+  if (info) info.textContent = `doc_id: ${docId}  →  тема: «${topicText}»`;
+  if (box)  box.style.display = 'block';
+}
+
+function hideRetagBox() {
+  _retagDocId = null;
+  const box = document.getElementById('pdf-retag-box');
+  if (box) box.style.display = 'none';
+}
+
+async function doRetag() {
+  if (!_retagDocId) { alert('doc_id не задан'); return; }
+  const topicSel  = document.getElementById('pdf-topic');
+  const topicVal  = topicSel?.value || '';
+  const topicText = topicSel?.options[topicSel?.selectedIndex]?.text || topicVal;
+  if (!topicVal) { alert('Выберите тему в выпадающем списке выше'); return; }
+
+  const btn = document.getElementById('btn-retag');
+  btn.disabled = true; btn.textContent = '⏳ Обновляю...';
+  try {
+    const r = await fetch(API + '/api/retag', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({doc_id: _retagDocId, topic: topicVal}),
+    });
+    const d = await r.json();
+    if (!r.ok || d.error) { alert('Ошибка: ' + (d.error || r.status)); return; }
+    toast(`✅ Перетегировано ${d.chunks_updated} чанков → «${topicText}»`, 'ok');
+    hideRetagBox();
+    loadStatus();
+  } catch(e) {
+    alert('Ошибка сети: ' + e);
+  } finally {
+    btn.disabled = false; btn.textContent = '🏷 Перетегировать';
+  }
+}
+
+// ─── Переименование темы ──────────────────────────────────────────────────────
+async function startRename(key, currentName) {
+  const newName = prompt(`Имя темы «${key}»:`, currentName);
+  if (newName === null) return;              // отмена
+  if (!newName.trim()) { alert('Имя не может быть пустым'); return; }
+  try {
+    const r = await fetch(API + `/api/topics/${encodeURIComponent(key)}/name`, {
+      method: 'PATCH',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name_ru: newName.trim()}),
+    });
+    const data = await r.json();
+    if (!r.ok || data.error) {
+      alert('Ошибка сохранения: ' + (data.error || r.status));
+      return;
+    }
+    toast('✅ Имя темы сохранено', 'ok');
+    loadStatus();
+    loadTopics();
+  } catch(e) { alert('Ошибка сети: ' + e); }
+}
+
+// ─── Iterative RAG ────────────────────────────────────────────────────────────
+
+let _irSse = null;
+
+function irLog(msg, level) {
+  const box = document.getElementById('ir-log');
+  const line = document.createElement('div');
+  const colors = { error:'#e05252', warn:'#f59e0b', ok:'#4ade80', section:'#818cf8', waiting:'#fb923c' };
+  line.style.color = colors[level] || '';
+  line.style.fontWeight = (level === 'section') ? '600' : '';
+  line.textContent = msg;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+function irUpdateBar(data) {
+  const bar = document.getElementById('ir-iteration-bar');
+  bar.style.display = 'flex';
+  document.getElementById('ir-iter-num').textContent    = data.iteration || '—';
+  document.getElementById('ir-iter-status').textContent = data.status    || '—';
+  document.getElementById('ir-chunks-before').textContent = data.chunks_before ?? '—';
+  document.getElementById('ir-chunks-after').textContent  = data.chunks_after  ?? '—';
+}
+
+function irShowQuestions(questions) {
+  const card = document.getElementById('ir-questions-card');
+  const list = document.getElementById('ir-questions-list');
+  list.innerHTML = '';
+  questions.forEach((q, i) => {
+    const row = document.createElement('label');
+    row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;padding:8px 4px;' +
+      'border-bottom:1px solid rgba(255,255,255,0.05);cursor:pointer;font-size:13px;line-height:1.45';
+    row.innerHTML = `<input type="checkbox" value="${i}" checked style="margin-top:2px;flex-shrink:0">
+      <span>${q}</span>`;
+    list.appendChild(row);
+  });
+  card.style.display = 'flex';
+}
+
+function irHideQuestions() {
+  document.getElementById('ir-questions-card').style.display = 'none';
+}
+
+function irSelectAll()  { document.querySelectorAll('#ir-questions-list input').forEach(c => c.checked = true);  }
+function irSelectNone() { document.querySelectorAll('#ir-questions-list input').forEach(c => c.checked = false); }
+
+async function irSendSelected() {
+  const checks = document.querySelectorAll('#ir-questions-list input:checked');
+  const questions = document.getElementById('ir-questions-card')
+    .querySelectorAll('label span');
+  const selected = [];
+  checks.forEach(c => selected.push(questions[+c.value].textContent));
+  irHideQuestions();
+  irLog(`→ Выбрано ${selected.length} вопросов для сбора`, 'ok');
+  await fetch('/api/iterative/select', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ questions: selected })
+  });
+}
+
+async function irSendStop() {
+  irHideQuestions();
+  await fetch('/api/iterative/select', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ questions: [] })
+  });
+}
+
+async function startIterative() {
+  const query = document.getElementById('ir-query').value.trim();
+  if (!query) { alert('Введите запрос'); return; }
+
+  const sources = getIrSelectedSources();
+  if (!sources.length) { toast('Выберите хотя бы один источник для сбора', 'warn'); return; }
+
+  document.getElementById('ir-log').innerHTML = '';
+  irHideQuestions();
+  document.getElementById('ir-btn-start').disabled = true;
+  document.getElementById('ir-btn-stop').style.display = 'inline-flex';
+
+  if (_irSse) { _irSse.close(); _irSse = null; }
+  _irSse = new EventSource('/api/iterative/stream');
+  _irSse.onmessage = async e => {
+    const d = JSON.parse(e.data);
+    if (d.ping) return;
+    if (d.msg) irLog(d.msg, d.level);
+    if (d.level === 'waiting' && d.questions) {
+      irShowQuestions(d.questions);
+    }
+    if (d.done || d.error) {
+      _irSse.close(); _irSse = null;
+      document.getElementById('ir-btn-start').disabled = false;
+      document.getElementById('ir-btn-stop').style.display = 'none';
+      const st = await fetch('/api/iterative/status').then(r=>r.json());
+      irUpdateBar(st);
+    }
+  };
+
+  await fetch('/api/iterative/start', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      query,
+      model:         document.getElementById('ir-model').value,
+      topic:         document.getElementById('ir-topic').value || null,
+      sources,
+      max_per_query: +document.getElementById('ir-max-per-query').value,
+      n_results:     +document.getElementById('ir-n-results').value,
+      max_tokens:    +document.getElementById('ir-max-tokens').value,
+    })
+  });
+}
+
+async function stopIterative() {
+  await fetch('/api/iterative/stop', { method:'POST' });
+  document.getElementById('ir-btn-stop').style.display = 'none';
+  document.getElementById('ir-btn-start').disabled = false;
+  irHideQuestions();
+}
+
+// Синхронизируем списки моделей/тем с основным табом
+function irPopulateSelects() {
+  const srcModel = document.getElementById('q-model');
+  const dstModel = document.getElementById('ir-model');
+  const dstTopic = document.getElementById('ir-topic');
+  if (srcModel && dstModel && dstModel.options.length <= 1) {
+    dstModel.innerHTML = srcModel.innerHTML;
+  }
+  if (dstTopic && dstTopic.options.length <= 1 && TOPICS && Object.keys(TOPICS).length) {
+    dstTopic.innerHTML = '<option value="">— Все темы —</option>';
+    Object.entries(TOPICS).forEach(([key,t]) => {
+      const o = document.createElement('option'); o.value=key; o.textContent=`${t.emoji||''} ${t.name_ru||key}`;
+      dstTopic.appendChild(o);
+    });
+  }
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+loadStatus();
+loadTopics();
+loadModels();
+loadGraphStats();
+loadYoutubeTab();
+setInterval(loadStatus, 15000);
+setInterval(loadGraphStats, 30000);
+
+// ─── CHAT ─────────────────────────────────────────────────────────────────────
+
+let _chatSessionId = null;
+let _chatFileText  = null;
+let _chatFileName  = null;
+
+function fillChatTopics(topics) {
+  const sel = document.getElementById('chat-topic-sel');
+  if (!sel) return;
+  while (sel.options.length > 1) sel.remove(1);
+  Object.entries(topics || {}).forEach(([k, v]) => {
+    const o = document.createElement('option');
+    o.value = k;
+    o.textContent = `${v.emoji||''} ${v.name_ru||k}`.trim();
+    sel.appendChild(o);
+  });
+}
+
+function _chatEscapeHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+}
+
+function _chatRenderCitations(citations) {
+  if (!citations?.length) return '';
+  const items = citations.map(c => {
+    const label = c.title ? `${c.title}` : c.url || c.source || '—';
+    const url = c.url ? `<a href="${c.url}" target="_blank" style="color:var(--accent)">${_chatEscapeHtml(label)}</a>` : _chatEscapeHtml(label);
+    const meta = [c.source, c.year].filter(Boolean).join(', ');
+    return `<li style="margin:2px 0">[${c.num}] ${url}${meta?' <span style="color:var(--text3);font-size:11px">('+_chatEscapeHtml(meta)+')</span>':''}</li>`;
+  }).join('');
+  return `<div style="margin-top:8px;border-top:1px solid var(--border);padding-top:6px">
+    <div style="font-size:11px;color:var(--text3);margin-bottom:4px">Источники:</div>
+    <ul style="margin:0;padding-left:16px;font-size:12px;color:var(--text2)">${items}</ul></div>`;
+}
+
+function _chatAppendMessage(role, text, citations, isLoading) {
+  const feed = document.getElementById('chat-messages');
+  const empty = document.getElementById('chat-empty');
+  if (empty) empty.style.display = 'none';
+
+  const bubble = document.createElement('div');
+  bubble.style.cssText = `display:flex;flex-direction:column;align-items:${role==='user'?'flex-end':'flex-start'};max-width:88%;${role==='user'?'align-self:flex-end':'align-self:flex-start'}`;
+
+  const inner = document.createElement('div');
+  inner.style.cssText = `padding:10px 14px;border-radius:12px;font-size:13px;line-height:1.55;word-break:break-word;${
+    role==='user'
+      ? 'background:var(--accent);color:#fff;border-bottom-right-radius:3px'
+      : 'background:var(--bg3);color:var(--text1);border-bottom-left-radius:3px'
+  }`;
+  if (isLoading) {
+    inner.innerHTML = '<span style="opacity:.6">⏳ Думаю…</span>';
+    bubble.dataset.loading = '1';
+  } else {
+    inner.innerHTML = _chatEscapeHtml(text) + (role==='assistant' ? _chatRenderCitations(citations) : '');
+  }
+  bubble.appendChild(inner);
+  bubble.dataset.role = role;
+  if (isLoading) bubble.id = 'chat-bubble-loading';
+  feed.appendChild(bubble);
+  feed.scrollTop = feed.scrollHeight;
+  return bubble;
+}
+
+function _chatRemoveLoading() {
+  const el = document.getElementById('chat-bubble-loading');
+  if (el) el.remove();
+}
+
+async function chatSend() {
+  const input = document.getElementById('chat-input');
+  const btn   = document.getElementById('btn-chat-send');
+  const text  = (input?.value || '').trim();
+  if (!text) return;
+
+  const topic = document.getElementById('chat-topic-sel')?.value || null;
+
+  input.value = '';
+  input.style.height = '';
+  btn.disabled = true;
+
+  // показываем сообщение пользователя
+  _chatAppendMessage('user', text + (_chatFileName ? `\n📎 ${_chatFileName}` : ''));
+
+  // показываем индикатор загрузки
+  _chatAppendMessage('assistant', '', null, true);
+
+  try {
+    const body = {
+      message: text,
+      session_id: _chatSessionId || null,
+      topics: topic ? [topic] : null,
+      file_context: _chatFileText || null,
+    };
+    const d = await fetch(API + '/api/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+    }).then(r => r.json());
+
+    _chatSessionId = d.session_id || _chatSessionId;
+    const lbl = document.getElementById('chat-session-label');
+    if (lbl && _chatSessionId) lbl.textContent = `Сессия: ${_chatSessionId.slice(0,8)}…`;
+
+    _chatRemoveLoading();
+
+    if (d.error) {
+      _chatAppendMessage('assistant', `❌ Ошибка: ${d.message || d.error}`);
+    } else {
+      const insufficient = !d.sufficient;
+      const answerText = insufficient
+        ? `⚠️ ${d.text || 'Недостаточно данных в базе по этому вопросу.'}`
+        : d.text;
+      _chatAppendMessage('assistant', answerText, d.citations);
+    }
+
+    // после ответа сбрасываем файл
+    chatRemoveFile();
+
+  } catch(e) {
+    _chatRemoveLoading();
+    _chatAppendMessage('assistant', `❌ ${e.message || e}`);
+  } finally {
+    btn.disabled = false;
+    input.focus();
+  }
+}
+
+function chatNew() {
+  _chatSessionId = null;
+  _chatFileText  = null;
+  _chatFileName  = null;
+  const feed = document.getElementById('chat-messages');
+  if (feed) feed.innerHTML = '<div id="chat-empty" style="text-align:center;color:var(--text3);margin-top:40px;font-size:13px">Задайте вопрос — я отвечу на основе базы знаний</div>';
+  const lbl = document.getElementById('chat-session-label');
+  if (lbl) lbl.textContent = 'Новая сессия';
+  chatRemoveFile();
+  document.getElementById('chat-input')?.focus();
+}
+
+async function chatClear() {
+  if (!_chatSessionId) { chatNew(); return; }
+  try {
+    await fetch(API + `/api/session/${_chatSessionId}/clear`, {method:'POST'});
+  } catch(e) {}
+  chatNew();
+}
+
+function chatAttachFile(input) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  const maxSize = 200 * 1024; // 200 KB
+  if (file.size > maxSize) {
+    toast(`Файл слишком большой (макс. 200 КБ): ${file.name}`, 'error');
+    input.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = e => {
+    _chatFileText = e.target.result;
+    _chatFileName = file.name;
+    const banner = document.getElementById('chat-file-banner');
+    const nameEl = document.getElementById('chat-file-name');
+    if (banner) banner.style.display = 'flex';
+    if (nameEl) nameEl.textContent = file.name;
+  };
+  reader.readAsText(file, 'utf-8');
+}
+
+function chatRemoveFile() {
+  _chatFileText = null;
+  _chatFileName = null;
+  const banner = document.getElementById('chat-file-banner');
+  if (banner) banner.style.display = 'none';
+  const inp = document.getElementById('chat-file-input');
+  if (inp) inp.value = '';
+}
+
+// auto-resize textarea
+document.addEventListener('DOMContentLoaded', () => {
+  const ta = document.getElementById('chat-input');
+  if (ta) ta.addEventListener('input', () => {
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 120) + 'px';
+  });
+});
+
+</script>
+</body>
+</html>

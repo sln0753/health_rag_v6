@@ -1,0 +1,24 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+.env.local
+*.pid
+.server_v6.pid
+logs/
+.DS_Store
+
+# RAG runtime data (not in git)
+data/chroma_db/
+data/chroma/
+data/*.db
+data/logs/
+data/yt_cache/
+data/graph/
+data/ingest_staging/
+data/rag_*.txt
+data/rag_*.md
+data/collect_failures.jsonl
+data/custom_topics.json
+data/*.bak*

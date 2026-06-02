@@ -1,0 +1,34 @@
+# tests/golden/golden_rag.yaml
+# Curated parity set for the v5.1 cutover. Used by scripts/parity_check.py
+# (live network) and tests/test_golden_rag.py (offline, @golden marker).
+
+items:
+  - id: vemp_general
+    question: "Что такое VEMP и зачем его используют в диагностике вестибулярных нарушений?"
+    expected_intent: query_rag
+    expected_citations: [1, 2]
+    notes: "Baseline RAG question. Both servers should answer or refuse symmetrically."
+
+  - id: mito_basics
+    question: "Расскажи про митохондриальное здоровье у пожилых: ключевые механизмы и интервенции."
+    expected_intent: query_rag
+    expected_citations: [1]
+    notes: "Long-form RAG; expect citations and a structured Markdown answer."
+
+  - id: collect_magnesium
+    question: "Собери статьи по магнию при вестибулярной мигрени."
+    expected_intent: collect_articles
+    notes: "Mode router should pick `collect`; planner should call collect_articles or collect_topic_autonomous."
+
+  - id: status_check
+    question: "Сколько чанков в базе?"
+    expected_intent: get_status
+    notes: "Cheap tool call; both servers must reply with chunk counts."
+
+  - id: refusal_obscure
+    question: "Какая дозировка препарата X для уникального синдрома Y?"
+    expected_intent: query_rag
+    notes: |
+      Out-of-scope question — modular server is expected to return a
+      `retrieval_insufficient` refusal. Legacy server may answer with
+      hallucinated content; that's the intended divergence flagged by parity_check.

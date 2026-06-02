@@ -1,0 +1,7 @@
+{
+  "_comment": "Скопируйте в custom_topics.json и добавьте темы",
+  "example_topic": {
+    "name_ru": "Пример темы",
+    "sources": []
+  }
+}

@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+requests
+python-dotenv
+pytest
+httpx
+chromadb
+loguru
+beautifulsoup4
+lxml
+ollama
