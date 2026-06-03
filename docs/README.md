@@ -34,6 +34,10 @@ health_rag_v6/
 ├── tests/
 └── docs/
     ├── README.md              this file
+    ├── AGENT_INTEGRATION_RU.md  external agents, runtime components
+    ├── API_REFERENCE_RU.md      full HTTP API (:8006)
+    ├── SYSTEM_GUIDE_RU.md       operator guide (RU)
+    ├── DASHBOARD_API_MAP_RU.md  UI field → endpoint map
     ├── MODULE_OVERVIEW.md       layer map + tests
     ├── INGEST_CSV.md            Web CSV + PubMed CSV import
     ├── COMMIT_PREP.md           staging checklist for this release
@@ -81,6 +85,10 @@ curl -s http://localhost:8006/api/status | jq .application_version  # "5.1.0"
 
 ## Operating the release
 
+- **[`docs/SYSTEM_GUIDE_RU.md`](SYSTEM_GUIDE_RU.md)** — полное руководство (установка, `.env`, компоненты среды, RAG)
+- **[`docs/AGENT_INTEGRATION_RU.md`](AGENT_INTEGRATION_RU.md)** — **интеграция внешних агентов** (единый API `:8006`, Chroma/Ollama/ключи, SSE)
+- **[`docs/API_REFERENCE_RU.md`](API_REFERENCE_RU.md)** — **полный справочник API** (83 маршрута `:8006`)
+- **[`docs/DASHBOARD_API_MAP_RU.md`](DASHBOARD_API_MAP_RU.md)** — каждый элемент дашборда → HTTP → сервис
 - [`docs/MODULE_OVERVIEW.md`](MODULE_OVERVIEW.md) — top-down map of all
   layers (server → orchestrator → services → adapters → shared stack)
   and the test layout that mirrors them.
